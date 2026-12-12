@@ -327,10 +327,10 @@ const use=()=>Promise.resolve(null);
 let db=null,assets=null;
 
 /* ---------- datos ---------- */
-const D={games:{},players:{}};
+const D={games:{},players:{},history:{}};
 const LS='trivia-navidena-v1';
 const COLL={games:'games',players:'roster'};
-function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'{}');Object.assign(D.games,d.games||{});Object.assign(D.players,d.players||{})}catch(e){}}
+function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'{}');Object.assign(D.games,d.games||{});Object.assign(D.players,d.players||{});Object.assign(D.history,d.history||{})}catch(e){}}
 function lsSave(){return IDB.set('data',JSON.parse(JSON.stringify(D))).catch(()=>toast('El navegador se quedó sin espacio para guardar. Quita alguna imagen.',1))}
 const pend={},busy={},dirty=new Set();
 function save(kind,id){const k=kind+'/'+id;dirty.add(k);paintSave();clearTimeout(pend[k]);pend[k]=setTimeout(()=>flush(kind,id),500)}
@@ -390,8 +390,8 @@ const V={s:'games',gid:null};
 function go(s,gid){V.s=s;if(gid!==undefined)V.gid=gid;Z={};render();scrollTo(0,0)}
 function render(){document.body.classList.toggle('night',V.s==='play');if(V.s!=='play')setFire(0);setTimeout(paintSave,0);const a=$('#app');
   if(V.s==='play')return renderPlay();
-  a.innerHTML=header()+(V.s==='players'?playersView():V.s==='edit'?editView():V.s==='setup'?setupView():gamesView())}
-function header(){const t=V.s;return `<header class="top"><div class="wrap topin"><button class="brand" data-act="nav" data-to="games">${ORN}<span>Trivia Navideña</span></button><nav class="tabs" aria-label="Secciones"><button data-act="nav" data-to="games" aria-current="${t==='games'||t==='edit'}">Mis juegos</button><button data-act="nav" data-to="players" aria-current="${t==='players'}">Mis jugadores</button><button data-act="nav" data-to="setup" aria-current="${t==='setup'}">⚙️ Conexión</button></nav><span id="saveSt" class="savest"></span></div></header>`}
+  a.innerHTML=header()+(V.s==='players'?playersView():V.s==='edit'?editView():V.s==='setup'?setupView():V.s==='history'?historyView():gamesView())}
+function header(){const t=V.s;return `<header class="top"><div class="wrap topin"><button class="brand" data-act="nav" data-to="games">${ORN}<span>Trivia Navideña</span></button><nav class="tabs" aria-label="Secciones"><button data-act="nav" data-to="games" aria-current="${t==='games'||t==='edit'}">Mis juegos</button><button data-act="nav" data-to="players" aria-current="${t==='players'}">Mis jugadores</button><button data-act="nav" data-to="history" aria-current="${t==='history'}">🏆 Historial</button><button data-act="nav" data-to="setup" aria-current="${t==='setup'}">⚙️ Conexión</button></nav><span id="saveSt" class="savest"></span></div></header>`}
 function gamesView(){const gs=Object.values(D.games).sort((a,b)=>(b.upd||0)-(a.upd||0));
   return `<section class="hero"><div class="wrap"><h1>Mis juegos</h1><p>Arma tu trivia con fotos de tus amigos, proyéctala y que todos respondan desde el celular.</p><div class="row"><button class="btn gold" data-act="newGame">＋ Nuevo juego</button><button class="btn" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)" data-act="impNew">📄 Crear desde un documento</button><button class="btn" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)" data-act="exportAll">⬇ Exportar mis juegos</button><button class="btn" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)" data-act="importAll">⬆ Importar mis juegos</button></div></div>${GARLAND}</section>
   <main class="wrap">${fbCfg()?'':`<p class="info" style="margin:0 0 18px">Para jugar con celulares falta configurar la conexión (una sola vez). <button class="btn sm red" data-act="nav" data-to="setup">Configurar ahora</button></p>`}${gs.length?`<div class="grid">${gs.map(g=>{const c=src(g.cover);return `<article class="gcard"><div class="cover">${c?`<img src="${esc(c)}" alt="">`:COVER}</div><div class="gbody"><h3>${esc(g.name||'Sin nombre')}</h3>${g.desc?`<p>${esc(g.desc)}</p>`:''}<p class="meta">${g.qs.length} pregunta${g.qs.length===1?'':'s'} · ${(g.players||[]).filter(id=>D.players[id]).length} jugadores</p><div class="row"><button class="btn red sm" data-act="play" data-id="${esc(g.id)}">▶ Jugar</button><button class="btn sm" data-act="edit" data-id="${esc(g.id)}">Editar</button><button class="btn ghost sm" data-act="dupGame" data-id="${esc(g.id)}">Duplicar</button><button class="btn ghost sm" data-act="delGame" data-id="${esc(g.id)}">Eliminar</button></div></div></article>`}).join('')}</div>`
@@ -400,6 +400,19 @@ function playersView(){const ps=Object.values(D.players).sort((a,b)=>a.name.loca
   return `<section class="hero"><div class="wrap"><h1>Mis jugadores</h1><p>Agrega a tus amigos con foto, emoji y color. Puedes usarlos en todos tus juegos y como opciones en las votaciones.</p><button class="btn gold" data-act="newPlayer">＋ Nuevo jugador</button></div>${GARLAND}</section>
   <main class="wrap">${ps.length?`<div class="grid">${ps.map(p=>`<article class="pcard" style="--c:${sc(p.color)}">${av(p,86)}<h3>${esc(p.emoji)} ${esc(p.name)}</h3><div class="row"><button class="btn sm" data-act="editPlayer" data-id="${esc(p.id)}">Editar</button><button class="btn ghost sm" data-act="delPlayer" data-id="${esc(p.id)}">Eliminar</button></div></article>`).join('')}</div>`
   :`<div class="empty"><h2>Aún no hay jugadores</h2><p>Agrega a las personas que juegan contigo. Nadie necesita registrarse.</p><button class="btn red" data-act="newPlayer">Agregar jugador</button></div>`}</main>`}
+function fame(){const F={};for(const r of Object.values(D.history)){(r.rank||[]).forEach((e,i)=>{if(!(e.pts>0))return;const k=e.n.toLowerCase();const f=F[k]||(F[k]={n:e.n,e:e.e,c:e.c,wins:0,pods:0,pts:0,games:0});f.games++;f.pts+=e.pts;if(i===0)f.wins++;if(i<3)f.pods++;f.e=e.e;f.c=e.c})}
+  return Object.values(F).sort((a,b)=>b.wins-a.wins||b.pods-a.pods||b.pts-a.pts)}
+function historyView(){const H=Object.values(D.history).sort((a,b)=>b.t-a.t);const F=fame();const fmt=t=>new Date(t).toLocaleString('es-DO',{dateStyle:'medium',timeStyle:'short'});
+  const mini=e=>av({emoji:e.e,color:e.c},34);
+  return `<section class="hero"><div class="wrap"><h1>Historial de partidas</h1><p>Cada partida que llega al final se guarda aquí, con su ganadora, el Top 3 y los premios.</p></div>${GARLAND}</section>
+  <main class="wrap">${H.length?`${F.length?`<h2 style="font-size:28px;margin-bottom:12px">👑 Salón de la fama</h2><div class="card side" style="margin-bottom:26px">${F.slice(0,10).map((f,i)=>`<div class="lrow" style="grid-template-columns:30px auto minmax(0,1fr) auto"><span>${i===0?'👑':i+1}</span>${mini(f)}<span>${esc(f.n)}<br><small style="color:var(--mut);font-weight:700">${f.wins} victoria${f.wins===1?'':'s'} · ${f.pods} podio${f.pods===1?'':'s'} · ${f.games} partida${f.games===1?'':'s'}</small></span><span>${f.pts} pts</span></div>`).join('')}</div>`:''}
+  <h2 style="font-size:28px;margin-bottom:12px">Partidas (${H.length})</h2><div class="grid">${H.map(r=>{const w=(r.rank||[])[0];const has=w&&w.pts>0;return `<article class="gcard"><div class="gbody"><p class="meta" style="margin-top:0">${esc(fmt(r.t))}</p><h3>${esc(r.game)}</h3>
+    ${has?`<div style="display:flex;align-items:center;gap:10px;margin:10px 0">${av({emoji:w.e,color:w.c},52)}<div><small style="color:var(--mut);font-weight:800">Ganadora</small><br><b style="font-size:20px">👑 ${esc(w.n)}</b> · ${w.pts} pts</div></div>`:'<p>Sin puntos en esta partida.</p>'}
+    <p>${(r.rank||[]).slice(1,3).filter(e=>e.pts>0).map((e,i)=>`${i?'🥉':'🥈'} ${esc(e.n)} (${e.pts})`).join(' · ')}</p>
+    <p style="font-size:14px">${r.np} participante${r.np===1?'':'s'} · ${r.nq} pregunta${r.nq===1?'':'s'} · ${r.part}% de participación</p>
+    <details><summary style="font-weight:800;cursor:pointer;min-height:32px">Ver tabla y premios</summary>${(r.rank||[]).map((e,i)=>`<div class="lrow" style="grid-template-columns:28px auto minmax(0,1fr) auto"><span>${i+1}</span>${av({emoji:e.e,color:e.c},28)}<span>${esc(e.n)} <small style="color:var(--mut)">${e.v} voto${e.v===1?'':'s'}</small></span><span>${e.pts}</span></div>`).join('')}${(r.aw||[]).length?`<p style="font-weight:800;margin:10px 0 4px">Premios</p>${r.aw.map(a=>`<p style="margin:2px 0;font-size:14px">🏅 ${esc(a.q)} → <b>${a.w.map(esc).join(' y ')}</b> (${a.pct}%)</p>`).join('')}`:''}</details>
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="delHist" data-id="${esc(r.id)}">Eliminar del historial</button></div></div></article>`}).join('')}</div>`
+  :`<div class="empty"><h2>Todavía no hay partidas</h2><p>Cuando una partida llegue al final, aparecerá aquí con su ganadora.</p></div>`}</main>`}
 function editView(){const g=D.games[V.gid];if(!g){V.s='games';return gamesView()}
   if(!Z.cover)Z.cover={multi:false,items:g.cover?[{ref:g.cover}]:[],onchange:async items=>{try{g.cover=(await commitItems(items))[0]||null;touch(g)}catch(e){}}};
   const ps=Object.values(D.players).sort((a,b)=>a.name.localeCompare(b.name));const sel=new Set(g.players||[]);
@@ -502,8 +515,13 @@ function answer(pid,r){if(!G||G.ph!=='q')return;const A=G.A[G.qi];if(A[pid])retu
   const on=online();if(on.length&&on.every(x=>A[x.pid]))setTimeout(()=>{if(G&&G.ph==='q')closeQ()},700)}
 function paintCount(){const c=$('#acnt');if(c)c.textContent=Object.keys(G.A[G.qi]||{}).length;if(G.ph==='q'){const lp=$('#lp');if(lp)lp.outerHTML=localPanel()}}
 function closeQ(){stopTick();const q=G.qs[G.qi];const A=G.A[G.qi];if(q.type==='mc'||q.type==='tf')G.P.forEach(p=>{if(!A[p.pid])p.streak=0});G.played[G.qi]=true;G.ph='res';G.paused=false;snd('reveal');render();emitAll()}
-function finish(){stopTick();G.ph='final';G.rv=0;G.showAll=false;const t=topList().length;snd(t?'reveal':'end');render();emitAll();if(!t)confetti()}
-function exitPlay(){stopTick();clearTimeout(introT);fbLeave();G=null;go('games')}
+function saveHistory(){try{const R=finalRank();const S=summary();const id='h'+G.run;const now_=Date.now();
+  D.history[id]={id,gid:G.g.id,game:G.g.name.slice(0,60),t:now_,upd:now_,mode:G.mode,np:S.ps.length,nq:G.qs.length,part:S.part,
+    rank:R.slice(0,30).map(e=>({n:e.name.slice(0,24),e:e.emoji||'🎄',c:sc(e.color),pts:e.total,v:e.votes,w:e.wins.length})),
+    aw:S.aw.slice(0,20).map(a=>({q:a.q.text.slice(0,120),w:a.w.map(o=>String(oLabel(o,a.q)).slice(0,30)),pct:a.pct}))};
+  save('history',id)}catch(e){console.warn(e)}}
+function finish(){stopTick();G.ph='final';G.rv=0;G.showAll=false;saveHistory();const t=topList().length;snd(t?'reveal':'end');render();emitAll();if(!t)confetti()}
+function exitPlay(){stopTick();clearTimeout(introT);document.querySelectorAll('.conf').forEach(c=>c.remove());fbLeave();G=null;go('games')}
 
 function playBar(){const n=G.qs.length,q=G.qs[G.qi];const lbl=G.ph==='lobby'?esc(G.g.name):G.ph==='final'?'Resultados finales':`Pregunta ${G.qi+1} de ${n}${q&&q.round?' · '+esc(q.round):''}`;
   return `<div class="pbar"><span class="pt">${lbl}</span>${G.ph==='q'?`<button class="pb" data-act="pause">${G.paused?'▶ Continuar':'⏸ Pausar'}</button>`:''}<button class="pb" data-act="snd" aria-pressed="${sound}">${sound?'🔊 Sonido':'🔇 Sonido'}</button><button class="pb" data-act="fs">⛶ Pantalla completa</button><button class="pb" data-act="exit">Salir</button></div>`}
@@ -699,7 +717,7 @@ function cloudErr(e){const c=String(e&&(e.code||e.message)||'');CLOUD='err';pain
 function cloudSave(kind,id,o){const r=cloudRef();if(!r)return;r.child(kind+'/'+id).set(o?JSON.parse(JSON.stringify(o)):null).then(()=>{if(CLOUD!=='ok'){CLOUD='ok';paintSave()}}).catch(cloudErr)}
 function normItem(kind,o,id){o={...o,id};if(kind==='games'){o.qs=(o.qs||[]).map(q=>({...q,imgs:q.imgs||[],opts:q.opts||[]}));o.players=o.players||[]}return o}
 async function cloudSync(){const r=cloudRef();if(!r){CLOUD=libKey()?'':'off';paintSave();return}let c;try{c=(await withTimeout(r.get(),12000)).val()||{}}catch(e){if(e&&e.code==='db-timeout'){CLOUD='err';paintSave();toast(fbErr('db-timeout'),1);return}cloudErr(e);return}
-  let pulled=0;for(const kind of ['games','players']){const cl=c[kind]||{};
+  let pulled=0;for(const kind of ['games','players','history']){const cl=c[kind]||{};
     for(const [id,o] of Object.entries(cl)){const loc=D[kind][id];if(o&&(!loc||(o.upd||0)>(loc.upd||0))){D[kind][id]=normItem(kind,o,id);pulled++}}
     for(const [id,o] of Object.entries(D[kind])){if(!cl[id]||(o.upd||0)>(cl[id].upd||0))cloudSave(kind,id,o)}}
   CLOUD='ok';if(pulled){await lsSave();if(V.s!=='play')render()}paintSave()}
@@ -759,6 +777,7 @@ function cfgDownload(onlyCfg){const cfg=fbCfg();if(!cfg)return;
 const jpick=document.createElement('input');jpick.type='file';jpick.accept='.json,application/json';jpick.hidden=true;document.body.appendChild(jpick);
 jpick.addEventListener('change',async()=>{const f=jpick.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||d.app!=='trivia-navidena'||typeof d.games!=='object')throw new Error('bad');
   let ng=0,np=0;for(const [id,p] of Object.entries(d.players||{})){if(!p||typeof p.name!=='string')continue;D.players[id]={id,name:p.name.slice(0,24),emoji:String(p.emoji||'🎄'),color:sc(p.color),img:src(p.img)?p.img:null,upd:Date.now()};save('players',id);np++}
+  for(const [id,r] of Object.entries(d.history||{})){if(r&&Array.isArray(r.rank)){D.history[id]={...r,id};save('history',id)}}
   for(const [id,g] of Object.entries(d.games||{})){if(!g||!Array.isArray(g.qs))continue;const c=clone(g);c.id=id;c.players=(c.players||[]).filter(x=>typeof x==='string');c.cover=src(c.cover)?c.cover:null;c.qs.forEach(q=>{q.imgs=(q.imgs||[]).filter(src);(q.opts||[]).forEach(o=>{o.img=src(o.img)?o.img:null})});c.upd=Date.now();D.games[id]=c;save('games',id);ng++}
   render();toast(`Listo: ${ng} juego${ng===1?'':'s'} y ${np} jugador${np===1?'':'es'} importados`)}catch(e){toast('Ese archivo no es una exportación de Trivia Navideña.',1)}});
 
@@ -766,11 +785,11 @@ jpick.addEventListener('change',async()=>{const f=jpick.files[0];if(!f)return;tr
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('trivia-navidena',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
   async get(k){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})},
   async set(k,v){const d=await this.open();return new Promise((res,rej)=>{const tx=d.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}};
-async function idbLoad(){try{const d=await IDB.get('data');if(d){Object.assign(D.games,d.games||{});Object.assign(D.players,d.players||{})}else lsLoad()}catch(e){lsLoad();toast('Este navegador no deja guardar mucho; usa Chrome o Safari normal (no privado).',1)}}
+async function idbLoad(){try{const d=await IDB.get('data');if(d){Object.assign(D.games,d.games||{});Object.assign(D.players,d.players||{});Object.assign(D.history,d.history||{})}else lsLoad()}catch(e){lsLoad();toast('Este navegador no deja guardar mucho; usa Chrome o Safari normal (no privado).',1)}}
 
 /* ---------- exportar todo (juegos, jugadores y fotos) ---------- */
 async function buildExport(){const cache={};const inl=async r=>{if(typeof r!=='string'||!r)return null;if(r.startsWith('data:image/'))return r;if(!r.startsWith('a:'))return null;if(cache[r]!==undefined)return cache[r];try{const res=await fetch(src(r));cache[r]=res.ok?await toDataURL(await res.blob()):null}catch(e){cache[r]=null}return cache[r]};
-  const out={app:'trivia-navidena',v:1,exported:new Date().toISOString(),games:{},players:{}};
+  const out={app:'trivia-navidena',v:1,exported:new Date().toISOString(),games:{},players:{},history:clone(D.history||{})};
   for(const p of Object.values(D.players))out.players[p.id]={...clone(p),img:await inl(p.img)};
   for(const g of Object.values(D.games)){const c=clone(g);c.cover=await inl(c.cover);for(const q of c.qs||[]){q.imgs=(await Promise.all((q.imgs||[]).map(inl))).filter(Boolean);for(const o of q.opts||[])o.img=await inl(o.img)}out.games[g.id]=c}
   return out}
@@ -1062,6 +1081,7 @@ document.addEventListener('click',async e=>{
   case 'again':startPlay(G.g.id,true);break;
   case 'reveal':{G.rv=(G.rv||0)+1;const n=topList().length;snd(G.rv>=n?'end':'reveal');render();emitAll();if(G.rv>=n)confetti();break}
   case 'showAll':G.showAll=true;render();break;
+  case 'delHist':if(await ask('Se eliminará esta partida del historial.')){closeModal();delete D.history[id];save('history',id);render();toast('Partida eliminada del historial')}break;
   // celular
   case 'pr':PL.me.rid=id;if(id){const r=PL.roster.find(x=>x.id===id);if(r){PL.me.n=r.n;PL.me.e=r.e;PL.me.c=r.c;PL.me.img=r.i||null}}else PL.me.img=null;pRenderKeep();break;
   case 'pe':PL.me.e=b.dataset.e;pRenderKeep();break;
