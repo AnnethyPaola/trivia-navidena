@@ -601,6 +601,7 @@ async function fbInit(){const cfg=fbCfg();if(!cfg){FB.err='nocfg';return false}i
   catch(e){FB.ok=false;FB.err=e&&(e.code||e.message)||'error';console.error(e);return false}}
 function fbErr(c){c=String(c||'');
   if(c==='nocfg')return 'La anfitriona todavía no configuró la conexión de esta app.';
+  if(c==='db-timeout'){const u=(fbCfg()||{}).databaseURL||'';return 'No se pudo conectar a la base de datos ('+u+'). Revisa en Firebase que exista la Realtime Database y que su dirección (arriba, en la pestaña Datos) sea exactamente esa. Si es distinta, pásasela a Claude para corregirla.'}
   if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')||c.includes('invalid-email')||c.includes('invalid-login'))return 'Correo o contraseña incorrectos.';
   if(c.includes('too-many-requests'))return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
   if(c.includes('user-disabled'))return 'Esta cuenta está desactivada en Firebase.';
@@ -611,6 +612,7 @@ function fbErr(c){c=String(c||'');
   if(c.includes('network'))return 'Sin conexión a internet. Revisa el WiFi o los datos e inténtalo otra vez.';
   return 'No se pudo conectar ('+c.slice(0,80)+').'}
 const now=()=>Date.now()+FB.off;
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'db-timeout'}),ms))]);
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
 
 /* ---------- sala en vivo (anfitriona) ---------- */
@@ -620,10 +622,10 @@ async function connectRoom(){if(!G)return;G.roomSt='connecting';if(G.ph==='lobby
   if(!G)return;
   try{const last=localStorage.getItem('tn-lastpin');if(last&&last!==G.pin)FB.db.ref('rooms/'+last).remove().catch(()=>{})}catch(e){}
   let ok=false;
-  for(let i=0;i<12&&!ok;i++){try{const r=await FB.db.ref('rooms/'+G.pin+'/host').transaction(cur=>cur&&cur!==FB.uid?undefined:FB.uid);ok=r.committed}catch(e){if(i===0&&String(e.code||e.message).toUpperCase().includes('PERMISSION')&&!G.retried){}}
+  let lastErr='';for(let i=0;i<12&&!ok;i++){try{const r=await withTimeout(FB.db.ref('rooms/'+G.pin+'/host').transaction(cur=>cur&&cur!==FB.uid?undefined:FB.uid),12000);ok=r.committed}catch(e){lastErr=e.code||e.message||'';if(lastErr==='db-timeout'||String(lastErr).toUpperCase().includes('PERMISSION'))break}
     if(!ok)G.pin=String(1000+Math.floor(Math.random()*9000))}
   if(!G)return;
-  if(!ok){G.roomSt='off';G.roomErr=fbErr('PERMISSION_DENIED');if(G.ph==='lobby')render();return}
+  if(!ok){G.roomSt='off';G.roomErr=fbErr(lastErr||'PERMISSION_DENIED');if(G.ph==='lobby')render();return}
   try{localStorage.setItem('tn-lastpin',G.pin)}catch(e){}
   if(roomRef&&roomRef.key!==G.pin)fbLeave(true);
   roomRef=FB.db.ref('rooms/'+G.pin);lastW={};
@@ -668,7 +670,7 @@ function cloudRef(){const k=libKey();return FB.ok&&k?FB.db.ref('libs/'+k):null}
 function cloudErr(e){const c=String(e&&(e.code||e.message)||'');CLOUD='err';paintSave();if(!cloudErr.shown){cloudErr.shown=1;toast(c.toUpperCase().includes('PERMISSION')?'No se pudo guardar en la nube: actualiza las reglas de Firebase (⚙️ Conexión → Copiar reglas).':'No se pudo guardar en la nube; quedó guardado en esta computadora.',1)}}
 function cloudSave(kind,id,o){const r=cloudRef();if(!r)return;r.child(kind+'/'+id).set(o?JSON.parse(JSON.stringify(o)):null).then(()=>{if(CLOUD!=='ok'){CLOUD='ok';paintSave()}}).catch(cloudErr)}
 function normItem(kind,o,id){o={...o,id};if(kind==='games'){o.qs=(o.qs||[]).map(q=>({...q,imgs:q.imgs||[],opts:q.opts||[]}));o.players=o.players||[]}return o}
-async function cloudSync(){const r=cloudRef();if(!r){CLOUD=libKey()?'':'off';paintSave();return}let c;try{c=(await r.get()).val()||{}}catch(e){cloudErr(e);return}
+async function cloudSync(){const r=cloudRef();if(!r){CLOUD=libKey()?'':'off';paintSave();return}let c;try{c=(await withTimeout(r.get(),12000)).val()||{}}catch(e){if(e&&e.code==='db-timeout'){CLOUD='err';paintSave();toast(fbErr('db-timeout'),1);return}cloudErr(e);return}
   let pulled=0;for(const kind of ['games','players']){const cl=c[kind]||{};
     for(const [id,o] of Object.entries(cl)){const loc=D[kind][id];if(o&&(!loc||(o.upd||0)>(loc.upd||0))){D[kind][id]=normItem(kind,o,id);pulled++}}
     for(const [id,o] of Object.entries(D[kind])){if(!cl[id]||(o.upd||0)>(cl[id].upd||0))cloudSave(kind,id,o)}}
@@ -717,7 +719,7 @@ async function cfgSave(btn){const cfg=parseCfg($('#cfgIn').value||'',$('#dbIn').
   try{localStorage.setItem('tn-fbcfg',JSON.stringify(cfg))}catch(e){}
   if(!FB.host||FB.key!==JSON.stringify(cfg)){SETUP_MSG='✅ Guardado. Ahora inicia sesión con tu cuenta de anfitriona para probar la conexión. <button class="btn sm red" data-act="retry">Iniciar sesión</button>';render();return}
   btn.disabled=true;btn.textContent='Probando…';let msg='';
-  const ref=FB.db.ref('rooms/test-'+FB.uid.slice(0,10));try{const r=await ref.child('host').transaction(()=>FB.uid);if(!r.committed)throw new Error('PERMISSION_DENIED');await ref.remove();await FB.db.ref('libs/'+FB.uid+'/ping').set(Date.now());await FB.db.ref('libs/'+FB.uid+'/ping').remove();msg='✅ ¡Conexión lista! Las partidas y el guardado de tus juegos funcionan.'}
+  const ref=FB.db.ref('rooms/test-'+FB.uid.slice(0,10));try{const r=await withTimeout(ref.child('host').transaction(()=>FB.uid),12000);if(!r.committed)throw new Error('PERMISSION_DENIED');await ref.remove();await FB.db.ref('libs/'+FB.uid+'/ping').set(Date.now());await FB.db.ref('libs/'+FB.uid+'/ping').remove();msg='✅ ¡Conexión lista! Las partidas y el guardado de tus juegos funcionan.'}
   catch(e){msg='⚠️ '+esc(fbErr(e.code||e.message))}
   SETUP_MSG=msg;render()}
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);toast('Descargado: '+name)}
@@ -924,7 +926,7 @@ async function playerBoot(){pRender();const ok=await fbInit();PL.fb=ok;if(ok)PL.
   pRender()}
 async function pCheckPin(){const pin=($('#pinIn')?.value||'').trim();PL.pin=pin;if(!/^\d{4}$/.test(pin)){PL.err='El PIN tiene 4 números.';return pRender()}
   PL.err='Buscando la partida…';pRender();
-  try{const s=await FB.db.ref('rooms/'+pin+'/host').get();if(!s.exists()){PL.err='No encontré una partida con ese PIN. Revísalo en la pantalla grande.';return pRender()}}catch(e){PL.err=fbErr(e.code||e.message);return pRender()}
+  try{const s=await withTimeout(FB.db.ref('rooms/'+pin+'/host').get(),12000);if(!s.exists()){PL.err='No encontré una partida con ese PIN. Revísalo en la pantalla grande.';return pRender()}}catch(e){PL.err=fbErr(e.code||e.message);return pRender()}
   PL.err='';let saved={};try{saved=JSON.parse(localStorage.getItem('tn-me')||'{}')}catch(e){}
   PL.me={n:saved.n||'',e:EMO.includes(saved.e)?saved.e:EMO[Math.floor(Math.random()*EMO.length)],c:COL.includes(saved.c)?saved.c:COL[Math.floor(Math.random()*COL.length)],rid:''};
   pSubscribe(pin);PL.step='who';pRender()}
