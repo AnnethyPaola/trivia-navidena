@@ -923,7 +923,7 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
     <p class="err center">${esc(PL.err)}</p><button class="btn gold big" data-act="join" style="width:100%">¡Listo, a jugar!</button>`}
   else{const me=PL.me;const meAv=av({img:me.img,emoji:me.e,color:me.c},90);
     if(!s)h=`<div class="center">${meAv}</div><h2>Esperando a la anfitriona…</h2>`;
-    else if(s.ph==='end')h=`<h1>¡Gracias por jugar! 🎄</h1><p class="center">La partida terminó.</p>`;
+    else if(s.ph==='end'){h=`<div class="center" style="font-size:64px">🎄</div><h1>Partida finalizada</h1><p class="center" style="font-size:18px">¡Gracias por jugar! En unos segundos vuelves a la pantalla del PIN.</p><button class="btn gold big" data-act="pback" style="width:100%">Volver ahora</button>`;if(!PL.endT)PL.endT=setTimeout(pBack,5000)}
     else if(s.ph==='lobby')h=`<div class="center">${meAv}</div><h1>¡Estás dentro, ${esc(me.n)}!</h1><p class="center">Mira la pantalla grande; el juego empieza pronto.</p>`;
     else if(s.ph==='intro')h=`<h2>Pregunta ${s.qi+1} de ${s.n}</h2><h1>¡Prepárate!</h1><p class="center">${esc(s.q&&s.q.t)}</p>`;
     else if(s.ph==='q'){const k=s.run+':'+s.qi;const mine=PL.ans[k];const md=PL.media[s.run+'-'+s.qi]||{};
@@ -978,6 +978,10 @@ function pEnter(){PL.step='in';const me=PL.me;const ref=FB.db.ref('rooms/'+PL.pi
   try{localStorage.setItem('tn-join',JSON.stringify({pin:PL.pin,me}));localStorage.setItem('tn-me',JSON.stringify({n:me.n,e:me.e,c:me.c}))}catch(e){}
   pRender()}
 function pJoin(){const me=PL.me;if(!me.rid){const n=($('#nmIn')?.value||'').trim();if(!n){PL.err='Escribe tu nombre.';return pRenderKeep()}me.n=n.slice(0,20);me.img=null}PL.err='';pEnter()}
+function pBack(){clearTimeout(PL.endT);PL.endT=null;PL.offs.forEach(f=>f());PL.offs=[];if(connCb){FB.db.ref('.info/connected').off('value',connCb);connCb=null}
+  try{FB.db.ref('rooms/'+PL.pin+'/players/'+FB.uid).onDisconnect().cancel();localStorage.removeItem('tn-join')}catch(e){}
+  if(/pin=/.test(location.hash))try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  PL.step='pin';PL.pin='';PL.st=null;PL.score=null;PL.ans={};PL.media={};PL.err='';pRender()}
 function pLeave(){const ref=FB.db.ref('rooms/'+PL.pin+'/players/'+FB.uid);ref.onDisconnect().cancel();ref.update({on:false}).catch(()=>{});PL.offs.forEach(f=>f());PL.offs=[];try{localStorage.removeItem('tn-join')}catch(e){}PL.step='pin';PL.st=null;pRender()}
 function pAnswer(r){const s=PL.st;if(!s||s.ph!=='q')return;const k=s.run+':'+s.qi;if(PL.ans[k]!==undefined)return;PL.ans[k]=r;
   FB.db.ref(`rooms/${PL.pin}/answers/${s.run}-${s.qi}/${FB.uid}`).set({r}).catch(e=>{delete PL.ans[k];toast('No se envió tu respuesta: '+fbErr(e.code||e.message),1);pRender()});snd('pop');pRender()}
@@ -1079,6 +1083,7 @@ document.addEventListener('click',async e=>{
   case 'setupFromPlay':exitPlay();go('setup');break;
   case 'becomeHost':location.hash='anfitriona';location.reload();break;
   case 'pleave':pLeave();break;
+  case 'pback':pBack();break;
   case 'notHost':try{localStorage.removeItem('tn-host')}catch(err){}location.hash='';location.reload();break;
   case 'lockNow':try{localStorage.removeItem('tn-host')}catch(err){}firebase.auth().signOut().finally(()=>{location.hash='';location.reload()});break;
   case 'retry':location.reload();break;
