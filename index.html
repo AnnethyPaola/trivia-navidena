@@ -462,7 +462,7 @@ function paintQ(focus){const {g,i,q}=M;const choice=q.type==='mc'||q.type==='pol
   let os='';
   if(choice)os=`<div class="lbl">Opciones ${mc?'— marca la o las correctas':'— ninguna es correcta'}</div>${q.opts.map((o,k)=>`<div class="orow" data-zrow="o:${o.id}" style="--c:${AC[k%6]}"><span class="osh" aria-hidden="true">${SH[k%6]}</span><input data-o="${o.id}" value="${esc(o.t)}" placeholder="Opción ${k+1}" maxlength="80" aria-label="Texto de la opción ${k+1}">${zone('o:'+o.id)}${mc?`<label class="okl"><input type="checkbox" data-ok="${o.id}" ${o.ok?'checked':''}> Correcta</label>`:'<span></span>'}<button type="button" class="x" data-act="odel" data-id="${o.id}" aria-label="Quitar opción ${k+1}">×</button></div>`).join('')}<div class="row">${q.opts.length<6?'<button type="button" class="btn ghost sm" data-act="oadd">＋ Opción</button>':''}${q.type==='poll'?'<button type="button" class="btn ghost sm" data-act="ofill">Usar a mis jugadores como opciones</button>':''}</div>`;
   else if(q.type==='tf')os=`<div class="lbl">Respuesta correcta</div><div class="row"><label class="chip" style="padding:0 14px"><input type="radio" name="tf" data-tf="1" ${q.tf?'checked':''} style="width:auto;margin:0"> Verdadero</label><label class="chip" style="padding:0 14px"><input type="radio" name="tf" data-tf="0" ${!q.tf?'checked':''} style="width:auto;margin:0"> Falso</label></div>`;
-  else if(q.type==='vote')os=`<div class="info">Las opciones serán los jugadores de este juego, con su foto.${gp.length>=2?`<div class="chips" style="margin-top:8px">${gp.map(p=>`<span class="chip" aria-pressed="true">${av(p,30)}${esc(p.name)}</span>`).join('')}</div>`:' <b>Ahora mismo tiene menos de 2 jugadores</b>: en el modo en vivo se usarán las personas que entren a la sala.'}</div>`;
+  else if(q.type==='vote')os=`<label>¿A cuántas personas puede elegir cada una?<select data-qs="picks"><option value="1" ${(q.picks|0)<=1?'selected':''}>Solo 1 (cada voto = 100 pts)</option><option value="2" ${q.picks===2?'selected':''}>Hasta 2, en orden (🥇 300 · 🥈 200)</option><option value="3" ${q.picks===3?'selected':''}>Hasta 3, en orden (🥇 300 · 🥈 200 · 🥉 100)</option></select></label><div class="info">Las opciones serán los jugadores de este juego, con su foto.${gp.length>=2?`<div class="chips" style="margin-top:8px">${gp.map(p=>`<span class="chip" aria-pressed="true">${av(p,30)}${esc(p.name)}</span>`).join('')}</div>`:' <b>Ahora mismo tiene menos de 2 jugadores</b>: en el modo en vivo se usarán las personas que entren a la sala.'}</div>`;
   else os=`<div class="info">Cada persona escribe su respuesta. En los resultados puedes tocar las respuestas buenas para darles puntos.</div>`;
   const pts=(q.type==='mc'||q.type==='tf'||q.type==='open')&&g.scoring;
   openModal(`<div class="mhead"><h2>${i==null?'Nueva':'Editar'} pregunta</h2><button class="x" data-act="mclose" aria-label="Cerrar">×</button></div>
@@ -513,8 +513,14 @@ function stopTick(){clearInterval(tickT);tickT=null}
 function paintTimer(){if(!G.limit)return;const rem=Math.max(0,G.limit*1000-G.el),s=Math.ceil(rem/1000);const b=$('#tnum');if(b)b.textContent=s;const c=$('#tring');if(c)c.style.strokeDashoffset=String(302*(1-rem/(G.limit*1000)));
   if(s!==G.lastSec){G.lastSec=s;if(s<=5&&s>0)snd('tick')}}
 function online(){return [...G.P.values()].filter(p=>p.on)}
+const RANKP=[300,200,100],MED=['🥇','🥈','🥉'];
+const isRanked=q=>q.type==='vote'&&(q.picks|0)>1;
+function tally(q,A){const opts=qOpts(q);const t=opts.map(()=>({pts:0,n:0,first:0}));const per=Math.max(1,q.mult||1);
+  for(const a of A){if(Array.isArray(a.r))a.r.forEach((k,pos)=>{if(t[k]){t[k].pts+=RANKP[pos]*per;t[k].n++;if(!pos)t[k].first++}});else if(t[a.r]){t[a.r].pts+=100*per;t[a.r].n++;t[a.r].first++}}return t}
 function answer(pid,r){if(!G||G.ph!=='q')return;const A=G.A[G.qi];if(A[pid])return;const p=G.P.get(pid);if(!p)return;const q=G.qs[G.qi];const opts=qOpts(q);
-  if(q.type==='open'){r=String(r??'').trim().slice(0,80);if(!r)return}else{r=Number(r);if(!Number.isInteger(r)||r<0||r>=opts.length)return}
+  if(q.type==='open'){r=String(r??'').trim().slice(0,80);if(!r)return}
+  else if(isRanked(q)){const arr=(Array.isArray(r)?r:[r]).map(Number);if(!arr.length||arr.length>Math.min(3,q.picks)||new Set(arr).size!==arr.length||arr.some(k=>!Number.isInteger(k)||k<0||k>=opts.length))return;r=arr}
+  else{r=Number(r);if(!Number.isInteger(r)||r<0||r>=opts.length)return}
   let ok=null,pts=0;const ms=curEl();
   if(q.type==='mc'||q.type==='tf'){ok=!!opts[r].ok;if(scorable(q)&&ok){const base=1000*(q.mult??1);pts=G.limit&&G.g.speed?Math.round(base*(1-.5*Math.min(1,ms/(G.limit*1000)))):base;if(G.g.streak&&p.streak>=2)pts+=100}p.streak=ok?p.streak+1:0;p.score+=pts}
   A[pid]={r,ms,ok,pts};snd('pop');paintCount();emitAll();
@@ -554,12 +560,15 @@ function qHTML(){const q=G.qs[G.qi],opts=qOpts(q);const imgs=(q.imgs||[]).map(sr
   ${G.mode==='local'||[...G.P.values()].some(p=>p.manual)?localPanel():''}<div class="hostctl"><button class="btn gold" data-act="closeQ">Cerrar respuestas y ver resultados</button></div>`}
 function localPanel(){const q=G.qs[G.qi],opts=qOpts(q),A=G.A[G.qi];const ps=[...G.P.values()].filter(p=>G.mode==='local'||p.manual);const s=G.sel&&G.P.get(G.sel);
   return `<div class="lp" id="lp"><h4>${G.mode==='local'?'Toca a cada jugador y luego su respuesta':'Sin celular: toca a la persona y luego su respuesta'}</h4><div class="chips">${ps.map(p=>`<button class="chip${A[p.pid]?' done':''}" data-act="lsel" data-id="${esc(p.pid)}" aria-pressed="${G.sel===p.pid}">${av(p,32)}${esc(p.name)}${A[p.pid]?' ✓':''}</button>`).join('')}</div>
-  ${s&&!A[s.pid]?(q.type==='open'?`<div class="pick"><input id="lopen" maxlength="80" placeholder="Respuesta de ${esc(s.name)}" style="flex:1;color:#1f1a16;background:#fff"><button style="--c:#1f8a4c" data-act="lopen">Guardar</button></div>`:`<div class="pick">${opts.map((o,k)=>`<button style="--c:${AC[k%6]}" data-act="lans" data-k="${k}">${SH[k%6]} ${esc(oLabel(o,q))}</button>`).join('')}</div>`):''}</div>`}
+  ${s&&!A[s.pid]?(q.type==='open'?`<div class="pick"><input id="lopen" maxlength="80" placeholder="Respuesta de ${esc(s.name)}" style="flex:1;color:#1f1a16;background:#fff"><button style="--c:#1f8a4c" data-act="lopen">Guardar</button></div>`:isRanked(q)?`<div class="pick">${opts.map((o,k)=>{const pos=(G.lpick||[]).indexOf(k);return `<button style="--c:${AC[k%6]}" data-act="lrk" data-k="${k}">${pos>=0?MED[pos]:SH[k%6]} ${esc(oLabel(o,q))}</button>`}).join('')}<button style="--c:#1f8a4c" data-act="lrksave" ${(G.lpick||[]).length?'':'disabled'}>Guardar ranking</button></div>`:`<div class="pick">${opts.map((o,k)=>`<button style="--c:${AC[k%6]}" data-act="lans" data-k="${k}">${SH[k%6]} ${esc(oLabel(o,q))}</button>`).join('')}</div>`):''}</div>`}
 function resHTML(){const q=G.qs[G.qi],opts=qOpts(q),A=G.A[G.qi],ans=Object.entries(A),tot=ans.length;const hasOk=q.type==='mc'||q.type==='tf';
   let body='';
   if(!G.showRes)body='<p class="note" style="text-align:center;font-size:20px">Resultados ocultos. Tócalo de nuevo para mostrarlos.</p>';
   else if(q.type==='open'){const canAward=G.g.scoring&&(q.mult??1)>0;
     body=tot?`${canAward?'<p class="note">Toca las respuestas buenas para darles puntos.</p>':''}<div class="opens">${ans.map(([pid,a])=>`<button class="oa${a.pts?' on':''}" ${canAward?`data-act="award" data-id="${esc(pid)}"`:'disabled'}>${G.g.showVoters?av(G.P.get(pid),40):'<span style="font-size:28px">💬</span>'}<span>${G.g.showVoters?`<small>${esc(G.P.get(pid)?.name)}</small><br>`:''}${esc(a.r)}${a.pts?` <b>+${a.pts}</b>`:''}</span></button>`).join('')}</div>`:'<p class="note">Nadie respondió.</p>'}
+  else if(isRanked(q)){const t=tally(q,ans.map(([,a])=>a));const tp=t.reduce((s,x)=>s+x.pts,0);const mx=Math.max(...t.map(x=>x.pts));
+    body=opts.map((o,k)=>{const x=t[k];const pct=tp?Math.round(x.pts*100/tp):0;const win=mx>0&&x.pts===mx;
+      return `<div class="brow" style="--c:${AC[k%6]}"><div class="blab"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${av(o,44)}<span>${esc(oLabel(o,q))}${win?' <span class="crown">👑</span>':''}</span></div><div class="btrack"><i style="--w:${pct}%"></i></div><div class="bnum"><b>${x.pts}</b><small>pts · ${x.first}× 🥇</small></div></div>`}).join('')+'<p class="note" style="text-align:center">🤫 Votos anónimos · 🥇 300 · 🥈 200 · 🥉 100 puntos</p>'}
   else{const counts=opts.map((o,k)=>ans.filter(([,a])=>a.r===k).length);const mx=Math.max(...counts);
     body=opts.map((o,k)=>{const vs=ans.filter(([,a])=>a.r===k);const pct=tot?Math.round(vs.length*100/tot):0;const im=src(o.img);const win=!hasOk&&mx>0&&vs.length===mx;
       return `<div class="brow ${hasOk?(o.ok?'ok':'no'):''}" style="--c:${AC[k%6]}"><div class="blab"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${q.type==='vote'?av(o,44):im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(oLabel(o,q))}${o.ok?' ✓':''}${win?' <span class="crown">👑</span>':''}</span></div><div class="btrack"><i style="--w:${pct}%"></i></div><div class="bnum"><b>${pct}%</b><small>${vs.length} voto${vs.length===1?'':'s'}</small></div>${vs.length&&G.g.showVoters?`<div class="bvot">${vs.slice(0,14).map(([pid])=>av(G.P.get(pid),30)).join('')}${vs.length>14?`<span>+${vs.length-14}</span>`:''}</div>`:''}</div>`}).join('')+(G.g.showVoters?'':'<p class="note" style="text-align:center">🤫 Votos anónimos: nadie sabe quién votó qué.</p>')}
@@ -570,7 +579,7 @@ function resHTML(){const q=G.qs[G.qi],opts=qOpts(q),A=G.A[G.qi],ans=Object.entri
   <div class="nav"><button class="btn ghost" style="color:#fff" data-act="prev" ${G.qi>0?'':'disabled'}>◀ Anterior</button><button class="btn ghost" style="color:#fff" data-act="toggleRes">${G.showRes?'Ocultar resultados':'Mostrar resultados'}</button><button class="btn gold" data-act="next">${last?'Ver resultados finales 🏆':'Siguiente ▶'}</button></div>`}
 function summary(){const ps=[...G.P.values()];let answers=0,mostQ=null,mostN=-1;const aw=[];
   G.qs.forEach((q,i)=>{const A=Object.values(G.A[i]);answers+=A.length;if(A.length>mostN){mostN=A.length;mostQ=q}
-    if((q.type==='vote'||q.type==='poll')&&A.length){const opts=qOpts(q);const c=opts.map((o,k)=>A.filter(a=>a.r===k).length);const mx=Math.max(...c);const w=opts.filter((o,k)=>c[k]===mx);aw.push({q,w,pct:Math.round(mx*100/A.length)})}});
+    if((q.type==='vote'||q.type==='poll')&&A.length){const opts=qOpts(q);const t=tally(q,A);const mx=Math.max(...t.map(x=>x.pts));if(mx>0){const wk=opts.map((o,k)=>k).filter(k=>t[k].pts===mx);aw.push({q,w:wk.map(k=>opts[k]),pct:Math.round(t[wk[0]].n*100/A.length)})}}});
   const vw={};aw.filter(a=>a.q.type==='vote').forEach(a=>a.w.forEach(o=>{vw[o.t]=(vw[o.t]||0)+1}));
   const star=Object.entries(vw).sort((a,b)=>b[1]-a[1])[0];
   return {ps,answers,part:ps.length?Math.round(answers*100/(ps.length*G.qs.length)):0,mostQ,mostN,aw,star}}
@@ -580,8 +589,8 @@ function votePlayer(o,q){if(q.type==='vote')return {key:o.t.toLowerCase(),name:o
 function finalRank(){const E={};const key=s=>String(s||'').trim().toLowerCase();
   const get=(name,b)=>E[key(name)]||(E[key(name)]={name,emoji:b.emoji,img:b.img,color:b.color,quiz:0,votes:0,vpts:0,wins:[],pid:null});
   G.P.forEach(p=>{const e=get(p.name,p);e.quiz+=p.score;e.pid=e.pid||p.pid;if(!e.img&&p.img)e.img=p.img});
-  G.qs.forEach((q,i)=>{if(q.type!=='vote'&&q.type!=='poll')return;const A=Object.values(G.A[i]);if(!A.length)return;const opts=qOpts(q);const c=opts.map((o,k)=>A.filter(a=>a.r===k).length);const mx=Math.max(...c);const per=100*Math.max(1,q.mult||1);
-    opts.forEach((o,k)=>{const vp=votePlayer(o,q);if(!vp)return;const e=get(vp.name,vp);if(!c[k])return;e.votes+=c[k];e.vpts+=c[k]*per;if(c[k]===mx)e.wins.push({q,pct:Math.round(c[k]*100/A.length)})})});
+  G.qs.forEach((q,i)=>{if(q.type!=='vote'&&q.type!=='poll')return;const A=Object.values(G.A[i]);if(!A.length)return;const opts=qOpts(q);const t=tally(q,A);const mx=Math.max(...t.map(x=>x.pts));
+    opts.forEach((o,k)=>{const vp=votePlayer(o,q);if(!vp)return;const e=get(vp.name,vp);if(!t[k].n)return;e.votes+=t[k].n;e.vpts+=t[k].pts;if(t[k].pts===mx)e.wins.push({q,pct:Math.round(t[k].n*100/A.length)})})});
   return Object.values(E).map(e=>({...e,p:e,total:e.quiz+e.vpts})).sort((a,b)=>b.total-a.total||b.votes-a.votes)}
 const topList=()=>finalRank().filter(e=>e.total>0).slice(0,3);
 const TITLES=['La reina de la noche 👑','La favorita del chisme 💅','La sospechosa de siempre 🕵️‍♀️'];
@@ -596,7 +605,7 @@ function finalHTML(){const S=summary();const R=finalRank();const top=R.filter(e=
   ${table}
   <div class="stats"><div class="stat"><b>${S.ps.length}</b><span>participantes</span></div><div class="stat"><b>${S.part}%</b><span>de participación</span></div><div class="stat"><b>${S.answers}</b><span>respuestas en total</span></div>${S.mostQ?`<div class="stat"><b>${S.mostN}</b><span>en la pregunta más votada: ${esc(S.mostQ.text)}</span></div>`:''}</div>
   ${S.aw.length?`<h2 style="margin:22px 0 12px">Premios de la noche</h2><div class="awards">${S.aw.map(a=>`<div class="award">${a.q.type==='vote'?av(a.w[0],54):'<span style="font-size:40px">🏅</span>'}<span><small>${esc(a.q.text)}</small><b>${a.w.map(o=>esc(oLabel(o,a.q))).join(' y ')}</b> · ${a.pct}%</span></div>`).join('')}</div>`:''}
-  <h2 style="margin:24px 0 12px">Todas las preguntas</h2>${G.qs.map((q,i)=>{const A=Object.entries(G.A[i]);const opts=qOpts(q);return `<details><summary>${i+1}. ${esc(q.text)} — ${A.length} respuesta${A.length===1?'':'s'}</summary>${q.type==='open'?A.map(([pid,a])=>`<p>${G.g.showVoters?esc(G.P.get(pid)?.name)+': ':'💬 '}${esc(a.r)}</p>`).join(''):opts.map((o,k)=>{const n=A.filter(([,a])=>a.r===k).length;return `<p>${SH[k%6]} ${esc(oLabel(o,q))}${o.ok?' ✓':''}: <b>${n}</b> (${A.length?Math.round(n*100/A.length):0}%)</p>`}).join('')}</details>`}).join('')}
+  <h2 style="margin:24px 0 12px">Todas las preguntas</h2>${G.qs.map((q,i)=>{const A=Object.entries(G.A[i]);const opts=qOpts(q);return `<details><summary>${i+1}. ${esc(q.text)} — ${A.length} respuesta${A.length===1?'':'s'}</summary>${q.type==='open'?A.map(([pid,a])=>`<p>${G.g.showVoters?esc(G.P.get(pid)?.name)+': ':'💬 '}${esc(a.r)}</p>`).join(''):(()=>{const t=tally(q,A.map(([,a])=>a));return opts.map((o,k)=>{const n=isRanked(q)?t[k].n:A.filter(([,a])=>a.r===k).length;return `<p>${SH[k%6]} ${esc(oLabel(o,q))}${o.ok?' ✓':''}: <b>${n}</b> (${A.length?Math.round(n*100/A.length):0}%)${isRanked(q)?` · ${t[k].pts} pts`:''}</p>`}).join('')})()}</details>`}).join('')}
   <div class="nav"><button class="btn ghost" style="color:#fff" data-act="share">Copiar resultados para compartir</button><button class="btn ghost" style="color:#fff" data-act="again">Jugar otra vez</button><button class="btn gold" data-act="exit">Volver a Mis juegos</button></div></div>`}
 function shareText(){const S=summary();let t=`🎄 ${G.g.name}\n`;
   {const R=finalRank().filter(e=>e.total>0);if(R.length)t+='\n🏆 Clasificación\n'+R.map((e,i)=>`${i===0?'👑':i===1?'🥈':i===2?'🥉':i+1+'.'} ${e.name} — ${e.total} pts`).join('\n')+'\n'}
@@ -701,9 +710,9 @@ async function small(r,max){if(!r)return null;const u=src(r);if(!u)return null;c
 async function buildMedia(q){const opts=qOpts(q);const o=await Promise.all(opts.map(x=>small(x.img,320)));const m={im:await small(q.imgs&&q.imgs[0],720)||null};o.forEach((v,i)=>{if(v)m['o'+i]=v});return m}
 async function rosterMsg(){const ps=(G.g.players||[]).map(id=>D.players[id]).filter(Boolean).slice(0,40);return {r:await Promise.all(ps.map(async p=>({id:p.id,n:p.name.slice(0,20),e:p.emoji,c:p.color,i:await small(p.img,160)||null})))}}
 function stateMsg(){const q=G.qs[G.qi];const m={run:G.run,pin:G.pin,ph:G.ph,qi:G.qi,n:G.qs.length,pz:G.paused,name:G.g.name.slice(0,60),lv:hostLevel(),cd:G.ph==='count'?G.cd:null};if(G.ph==='final'){m.rvd=(G.rv||0)>=topList().length}
-  if(q&&(G.ph==='intro'||G.ph==='q'||G.ph==='res')){const opts=qOpts(q);m.q={t:q.text,ty:q.type,o:q.type==='open'?[]:opts.map(o=>({t:oLabel(o,q).slice(0,60)}))}}
+  if(q&&(G.ph==='intro'||G.ph==='q'||G.ph==='res')){const opts=qOpts(q);m.q={t:q.text,ty:q.type,pk:isRanked(q)?Math.min(3,q.picks):1,o:q.type==='open'?[]:opts.map(o=>({t:oLabel(o,q).slice(0,60)}))}}
   if(G.ph==='q'){m.dl=G.limit?Math.max(0,Math.round(G.limit*1000-curEl())):null;if(m.dl!=null)m.end=now()+m.dl;m.lim=G.limit;m.ans=Object.keys(G.A[G.qi])}
-  if(G.ph==='res'){m.sh=G.showRes;if(G.showRes&&q.type!=='open'){const opts=qOpts(q),A=Object.values(G.A[G.qi]);m.cnt=opts.map((o,k)=>A.filter(a=>a.r===k).length);m.ok=opts.map((o,k)=>o.ok?k:-1).filter(k=>k>=0)}}
+  if(G.ph==='res'){m.sh=G.showRes;if(G.showRes&&q.type!=='open'){const opts=qOpts(q),A=Object.values(G.A[G.qi]);m.cnt=tally(q,A).map(x=>x.n);m.ok=opts.map((o,k)=>o.ok?k:-1).filter(k=>k>=0)}}
   return m}
 function emitAll(){if(!G||!roomRef||G.mode!=='live'||G.roomSt!=='ok'||G.ph==='end')return;const g=G;
   const w=(k,v)=>{const s=JSON.stringify(v);if(lastW[k]===s)return;lastW[k]=s;roomRef.child(k).set(v).catch(e=>console.warn(k,e))};
@@ -955,10 +964,11 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
     else if(s.ph==='q'){const k=s.run+':'+s.qi;const mine=PL.ans[k];const md=PL.media[s.run+'-'+s.qi]||{};
       if(mine!==undefined||(s.ans||[]).includes(PL.pid))h=`<div class="center" style="font-size:64px">⏳</div><h1>¡Respuesta enviada!</h1><p class="center">Esperando a las demás…</p>`;
       else{const q=s.q||{o:[]};h=`<div class="tbar"><i id="ptb"></i></div><h2>${esc(q.t)}</h2>${md.im?`<img src="${esc(src(md.im))}" alt="" style="max-height:28vh;max-width:100%;border-radius:16px;align-self:center;object-fit:contain">`:''}${s.pz?'<p class="note center">⏸ El juego está en pausa</p>':''}
-        ${q.ty==='open'?`<form data-form="open"><input id="opIn" maxlength="80" placeholder="Tu respuesta" style="font-size:20px"><button class="btn gold big" style="width:100%;margin-top:12px">Enviar</button></form>`:`<div class="tiles">${(q.o||[]).map((o,k)=>{const im=src(md['o'+k]);return `<button class="tile" style="--c:${AC[k%6]}" data-act="pa" data-k="${k}"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(o.t)}</span></button>`}).join('')}</div>`}`}}
+        ${q.ty==='open'?`<form data-form="open"><input id="opIn" maxlength="80" placeholder="Tu respuesta" style="font-size:20px"><button class="btn gold big" style="width:100%;margin-top:12px">Enviar</button></form>`:(q.pk||1)>1?(()=>{const sel=PL.pk&&PL.pk.key===k?PL.pk.arr:[];return `<p class="center" style="font-weight:800;margin:0">Elige hasta ${q.pk} en orden: la primera es la más probable 🥇</p><div class="tiles">${(q.o||[]).map((o,j)=>{const im=src(md['o'+j]);const pos=sel.indexOf(j);return `<button class="tile" style="--c:${AC[j%6]}${pos>=0?';outline:4px solid #fff':''}" data-act="pk" data-k="${j}"><span class="sh" aria-hidden="true">${pos>=0?MED[pos]:SH[j%6]}</span>${im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(o.t)}</span></button>`}).join('')}</div><button class="btn gold big" data-act="pksend" style="width:100%" ${sel.length?'':'disabled'}>Enviar mi ranking${sel.length?' ('+sel.length+')':''}</button>`})():`<div class="tiles">${(q.o||[]).map((o,k)=>{const im=src(md['o'+k]);return `<button class="tile" style="--c:${AC[k%6]}" data-act="pa" data-k="${k}"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(o.t)}</span></button>`}).join('')}</div>`}`}}
     else if(s.ph==='res'){const k=s.run+':'+s.qi;const mine=PL.ans[k];const sc_=PL.score&&PL.score.run===s.run&&PL.score.s&&PL.score.s[PL.pid];const q=s.q||{};
       let v='';if(sc_&&sc_[2]===1)v=`<div class="verdict" style="background:#1f8a4c">¡Correcto! 🎉<small>${PL.score.show?'+'+sc_[1]+' puntos':'Los puntos se revelan al final'}</small></div>`;
       else if(sc_&&sc_[2]===0)v=`<div class="verdict" style="background:#c8102e">Incorrecto 😅<small>¡En la próxima!</small></div>`;
+      else if(Array.isArray(mine)&&q.o)v=`<div class="verdict" style="background:#8e44ad">Tu ranking<small>${mine.map((j,i)=>MED[i]+' '+esc(q.o[j]?q.o[j].t:'')).join('<br>')}</small></div>`;
       else if(mine!==undefined&&q.o&&q.o[mine])v=`<div class="verdict" style="background:${AC[mine%6]}">Votaste por<small>${esc(q.o[mine].t)}</small></div>`;
       else if(mine!==undefined)v=`<div class="verdict" style="background:#2763c4">Respondiste<small>${esc(mine)}</small></div>`;
       else v=`<div class="verdict" style="background:rgba(255,255,255,.12)">Sin respuesta<small>Se acabó el tiempo</small></div>`;
@@ -1080,8 +1090,10 @@ document.addEventListener('click',async e=>{
   case 'psnd':sound=!sound;pRender();break;
   case 'fs':{const el=document.documentElement;try{if(document.fullscreenElement)await document.exitFullscreen();else await el.requestFullscreen()}catch(err){toast('La pantalla completa no está disponible aquí.',1)}break}
   case 'exit':if(G&&(G.ph==='q'||G.ph==='res'||G.ph==='intro')){if(!(await ask('Se terminará la partida en curso.','Salir')))break;closeModal()}exitPlay();break;
-  case 'lsel':G.sel=G.sel===id?null:id;paintCount();setTimeout(()=>$('#lopen')?.focus(),20);break;
+  case 'lsel':G.sel=G.sel===id?null:id;G.lpick=[];paintCount();setTimeout(()=>$('#lopen')?.focus(),20);break;
   case 'lans':if(G.sel){answer(G.sel,+b.dataset.k);G.sel=null;paintCount()}break;
+  case 'lrk':{const k=+b.dataset.k,q=G.qs[G.qi];G.lpick=G.lpick||[];const i=G.lpick.indexOf(k);if(i>=0)G.lpick.splice(i,1);else if(G.lpick.length<Math.min(3,q.picks))G.lpick.push(k);paintCount();break}
+  case 'lrksave':if(G.sel&&(G.lpick||[]).length){answer(G.sel,[...G.lpick]);G.sel=null;G.lpick=[];paintCount()}break;
   case 'lopen':{const v=($('#lopen')?.value||'').trim();if(v&&G.sel){answer(G.sel,v);G.sel=null;paintCount()}break}
   case 'award':{const A=G.A[G.qi][id],p=G.P.get(id),q=G.qs[G.qi];if(!A||!p)break;const v=A.pts?0:1000*(q.mult??1);p.score+=v-A.pts;A.pts=v;render();emitAll();break}
   case 'share':{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Resultados copiados. Pégalos en tu chat 🎄')}catch(err){openModal(`<div class="mhead"><h2>Copia los resultados</h2><button class="x" data-act="mclose" aria-label="Cerrar">×</button></div><textarea rows="12" readonly>${esc(t)}</textarea>`)}break}
@@ -1095,6 +1107,8 @@ document.addEventListener('click',async e=>{
   case 'pc':PL.me.c=b.dataset.c;pRenderKeep();break;
   case 'join':pJoin();break;
   case 'pa':pAnswer(+b.dataset.k);break;
+  case 'pk':{const s=PL.st;if(!s||!s.q)break;const key=s.run+':'+s.qi;if(!PL.pk||PL.pk.key!==key)PL.pk={key,arr:[]};const j=+b.dataset.k,i=PL.pk.arr.indexOf(j);if(i>=0)PL.pk.arr.splice(i,1);else if(PL.pk.arr.length<(s.q.pk||1))PL.pk.arr.push(j);pRender();break}
+  case 'pksend':{const s=PL.st;if(PL.pk&&PL.pk.arr.length&&s&&PL.pk.key===s.run+':'+s.qi)pAnswer([...PL.pk.arr]);break}
   case 'imp':openImport(g);break;
   case 'impNew':{const ng={id:uid(),name:'Mi trivia navideña',desc:'',cover:null,defTime:20,scoring:true,speed:true,streak:true,shufQ:false,shufA:false,players:Object.keys(D.players),qs:[],upd:Date.now()};D.games[ng.id]=ng;save('games',ng.id);go('edit',ng.id);openImport(ng);break}
   case 'impfile':if(!M.busy){dpick.value='';dpick.click()}break;
