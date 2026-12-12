@@ -908,7 +908,7 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
       else v=`<div class="verdict" style="background:rgba(255,255,255,.12)">Sin respuesta<small>Se acabó el tiempo</small></div>`;
       h=`<h2>${esc(q.t)}</h2>${v}${sc_&&PL.score.sc?`<p class="center" style="font-size:20px;font-weight:800">Vas en el puesto #${sc_[3]} con ${sc_[0]} puntos</p>`:''}<p class="center" style="opacity:.8">Mira los resultados en la pantalla grande.</p>`}
     else if(s.ph==='final'){const sc_=PL.score&&PL.score.run===s.run&&PL.score.s&&PL.score.s[PL.pid];h=`<div class="center">${meAv}</div><h1>¡Se terminó! 🏆</h1>${sc_&&PL.score.sc?`<p class="center" style="font-size:22px;font-weight:800">Quedaste en el puesto #${sc_[3]} con ${sc_[0]} puntos</p>`:'<p class="center">¡Gracias por jugar!</p>'}`}}
-  const foot=PL.step==='in'?`<button class="pb" data-act="pleave">Salir de la partida</button>`:'';
+  const foot=PL.step==='in'?`<button class="pb" data-act="pleave">Salir de la partida</button>`:PL.step==='pin'?`<button class="pb" data-act="becomeHost" style="opacity:.8">👑 Soy la anfitriona</button>`:'';
   const op=$('#opIn');const opv=op&&op.value;
   a.innerHTML=`<div class="phone">${h}<div class="row" style="justify-content:center;margin-top:auto"><button class="pb" data-act="psnd">${sound?'🔊':'🔇'} Sonido</button>${foot}</div></div>`;
   const op2=$('#opIn');if(op2&&opv)op2.value=opv;
@@ -1045,7 +1045,7 @@ document.addEventListener('click',async e=>{
   case 'cfgDownload':cfgDownload();break;
   case 'cfgJs':cfgDownload(true);break;
   case 'setupFromPlay':exitPlay();go('setup');break;
-  case 'becomeHost':try{localStorage.setItem('tn-host','1')}catch(err){}location.hash='anfitriona';location.reload();break;
+  case 'becomeHost':location.hash='anfitriona';location.reload();break;
   case 'pleave':pLeave();break;
   case 'notHost':try{localStorage.removeItem('tn-host')}catch(err){}location.hash='';location.reload();break;
   case 'lockNow':try{localStorage.removeItem('tn-host')}catch(err){}firebase.auth().signOut().finally(()=>{location.hash='';location.reload()});break;
