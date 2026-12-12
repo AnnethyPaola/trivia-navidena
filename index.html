@@ -44,11 +44,19 @@ label>input,label>select,label>textarea{margin-top:6px;font-weight:400}
 #toast.show{transform:translate(-50%,0)}#toast.bad{background:var(--red)}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:1;display:none;overflow:hidden}
 body.night #snow{display:block}
+#fire{position:fixed;left:0;right:0;bottom:0;height:0;pointer-events:none;z-index:1;transition:height 1.4s ease;overflow:hidden}
+#fire::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(255,90,0,.6),rgba(255,140,0,.2) 55%,transparent)}
+#fire i{position:absolute;bottom:-25%;height:125%;border-radius:50% 50% 22% 22%;background:radial-gradient(ellipse at 50% 100%,#fff6c2 0%,#ffd23f 16%,#ff8a00 38%,rgba(214,40,57,.85) 58%,transparent 70%);filter:blur(3px);mix-blend-mode:screen;transform-origin:50% 100%;animation:flick ease-in-out infinite alternate}
+@keyframes flick{0%{transform:scaleY(.82) scaleX(1.06) translateY(5%)}50%{transform:scaleY(1.1) scaleX(.94)}100%{transform:scaleY(.94) scaleX(1.03) translateY(2%)}}
+body.f1 #fire{height:9vh}body.f2 #fire{height:17vh}body.f3 #fire{height:27vh}body.f4 #fire{height:34vh}
+body.night.f3,body.night.f4{background:radial-gradient(900px 500px at 50% 110%,rgba(255,80,0,.45),transparent 70%) fixed,radial-gradient(900px 500px at 50% -10%,#1f7352,transparent 65%) fixed,#0a2d21}
+.heat{font:700 clamp(22px,3vw,32px) Fredoka,Nunito,sans-serif;color:#ffb347;margin:0 0 14px;animation:zoom .6s ease-out}
 body.night{background:radial-gradient(900px 500px at 50% -10%,#1f7352,transparent 65%) fixed,#0a2d21;color:#fff}
 #snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;opacity:.75;animation:fall linear infinite}
 @keyframes fall{to{transform:translate3d(var(--x),110vh,0)}}
 </style>
 <div id="snow" aria-hidden="true"></div>
+<div id="fire" aria-hidden="true"></div>
 
 <style>
 .top{background:var(--red);color:#fff}
@@ -150,7 +158,7 @@ main.wrap{padding-top:26px;padding-bottom:60px}
 </style>
 
 <style>
-.stage{min-height:100dvh;background:radial-gradient(1100px 600px at 50% -10%,#1f7352,transparent 65%),#0a2d21;color:#fff;display:flex;flex-direction:column;position:relative;z-index:2}
+.stage{min-height:100dvh;background:transparent;color:#fff;display:flex;flex-direction:column;position:relative;z-index:2}
 .stage .btn{border-color:transparent}
 .pbar{display:flex;align-items:center;gap:8px;padding:12px clamp(14px,3vw,30px);flex-wrap:wrap}
 .pbar .pt{font:600 18px Fredoka,Nunito,sans-serif;margin-right:auto}
@@ -380,7 +388,7 @@ document.addEventListener('paste',e=>{if(!Object.keys(Z).length)return;
 /* ---------- vistas del anfitrión ---------- */
 const V={s:'games',gid:null};
 function go(s,gid){V.s=s;if(gid!==undefined)V.gid=gid;Z={};render();scrollTo(0,0)}
-function render(){document.body.classList.toggle('night',V.s==='play');setTimeout(paintSave,0);const a=$('#app');
+function render(){document.body.classList.toggle('night',V.s==='play');if(V.s!=='play')setFire(0);setTimeout(paintSave,0);const a=$('#app');
   if(V.s==='play')return renderPlay();
   a.innerHTML=header()+(V.s==='players'?playersView():V.s==='edit'?editView():V.s==='setup'?setupView():gamesView())}
 function header(){const t=V.s;return `<header class="top"><div class="wrap topin"><button class="brand" data-act="nav" data-to="games">${ORN}<span>Trivia Navideña</span></button><nav class="tabs" aria-label="Secciones"><button data-act="nav" data-to="games" aria-current="${t==='games'||t==='edit'}">Mis juegos</button><button data-act="nav" data-to="players" aria-current="${t==='players'}">Mis jugadores</button><button data-act="nav" data-to="setup" aria-current="${t==='setup'}">⚙️ Conexión</button></nav><span id="saveSt" class="savest"></span></div></header>`}
@@ -402,7 +410,7 @@ function editView(){const g=D.games[V.gid];if(!g){V.s='games';return gamesView()
   return `<section class="ebar"><div class="wrap ebarin"><button class="btn ghost sm" data-act="nav" data-to="games">← Mis juegos</button><input class="ename" data-g="name" value="${esc(g.name)}" maxlength="60" aria-label="Nombre del juego"><button class="btn red" data-act="play" data-id="${esc(g.id)}">▶ Jugar</button></div></section>
   <main class="wrap egrid"><aside class="card side"><h3>Portada y detalles</h3>${zone('cover')}<label>Descripción<textarea data-g="desc" rows="2" maxlength="200" placeholder="Ej. Trivia de la cena navideña">${esc(g.desc)}</textarea></label>
   <h3>Tiempo y puntos</h3><label>Tiempo predeterminado por pregunta<select data-gs="defTime">${TIMES.map(t=>`<option value="${t}" ${g.defTime===t?'selected':''}>${tl(t)}</option>`).join('')}</select></label>
-  ${tg('scoring','Contar puntos')}${tg('speed','Bono por rapidez')}${tg('streak','Bono por racha (+100)')}${tg('shufQ','Preguntas en orden aleatorio')}${tg('shufA','Mezclar las respuestas')}${tg('showVoters','Mostrar quién votó qué (si está apagado, los votos son anónimos)')}
+  ${tg('scoring','Contar puntos')}${tg('speed','Bono por rapidez')}${tg('streak','Bono por racha (+100)')}${tg('shufQ','Preguntas en orden aleatorio')}${tg('shufA','Mezclar las respuestas')}${tg('showScores','Mostrar puntos durante el juego (si está apagado, se revelan al final)')}${tg('showVoters','Mostrar quién votó qué (si está apagado, los votos son anónimos)')}
   <h3>Jugadores de este juego</h3><p class="hint">Son las opciones de «Votar por un jugador» y quienes juegan en el modo de un solo dispositivo.</p>
   ${ps.length?`<div class="chips">${ps.map(p=>`<button class="chip" data-act="gp" data-id="${esc(p.id)}" aria-pressed="${sel.has(p.id)}">${av(p,34)}${esc(p.name)}</button>`).join('')}</div>`:`<p class="hint">No tienes jugadores todavía.</p><button class="btn sm" data-act="nav" data-to="players">Ir a Mis jugadores</button>`}
   </aside><section><div class="qhead"><h2>Preguntas (${g.qs.length})</h2></div><div class="addq"><button class="btn red sm" data-act="imp">📄 Importar de un documento</button>${Object.entries(TY).map(([k,v])=>`<button class="btn sm" data-act="addQ" data-t="${k}">＋ ${v}</button>`).join('')}</div>${rows||`<div class="empty"><h2>Sin preguntas</h2><p>Elige un tipo arriba para agregar la primera.</p></div>`}</section></main>`}
@@ -494,12 +502,16 @@ function answer(pid,r){if(!G||G.ph!=='q')return;const A=G.A[G.qi];if(A[pid])retu
   const on=online();if(on.length&&on.every(x=>A[x.pid]))setTimeout(()=>{if(G&&G.ph==='q')closeQ()},700)}
 function paintCount(){const c=$('#acnt');if(c)c.textContent=Object.keys(G.A[G.qi]||{}).length;if(G.ph==='q'){const lp=$('#lp');if(lp)lp.outerHTML=localPanel()}}
 function closeQ(){stopTick();const q=G.qs[G.qi];const A=G.A[G.qi];if(q.type==='mc'||q.type==='tf')G.P.forEach(p=>{if(!A[p.pid])p.streak=0});G.played[G.qi]=true;G.ph='res';G.paused=false;snd('reveal');render();emitAll()}
-function finish(){stopTick();G.ph='final';G.rv=0;const t=voteTop().length;snd(t?'reveal':'end');render();emitAll();if(!t)confetti()}
+function finish(){stopTick();G.ph='final';G.rv=0;G.showAll=false;const t=topList().length;snd(t?'reveal':'end');render();emitAll();if(!t)confetti()}
 function exitPlay(){stopTick();clearTimeout(introT);fbLeave();G=null;go('games')}
 
 function playBar(){const n=G.qs.length,q=G.qs[G.qi];const lbl=G.ph==='lobby'?esc(G.g.name):G.ph==='final'?'Resultados finales':`Pregunta ${G.qi+1} de ${n}${q&&q.round?' · '+esc(q.round):''}`;
   return `<div class="pbar"><span class="pt">${lbl}</span>${G.ph==='q'?`<button class="pb" data-act="pause">${G.paused?'▶ Continuar':'⏸ Pausar'}</button>`:''}<button class="pb" data-act="snd" aria-pressed="${sound}">${sound?'🔊 Sonido':'🔇 Sonido'}</button><button class="pb" data-act="fs">⛶ Pantalla completa</button><button class="pb" data-act="exit">Salir</button></div>`}
-function renderPlay(){$('#app').innerHTML=`<div class="stage">${playBar()}<div class="pbody">${G.ph==='lobby'?lobbyHTML():G.ph==='intro'?introHTML():G.ph==='q'?qHTML():G.ph==='res'?resHTML():finalHTML()}</div>${G.paused&&G.ph==='q'?'<div class="pausa">⏸ En pausa</div>':''}</div>`;if(G.ph==='q')paintTimer();if(G.ph==='lobby'&&G.mode==='live'&&G.roomSt==='ok')drawQR()}
+function setFire(l){const b=document.body;for(let i=0;i<5;i++)b.classList.remove('f'+i);if(l)b.classList.add('f'+l)}
+function lvlAt(qi){return Math.min(4,Math.max(1,Math.ceil((qi+1)/G.qs.length*4)))}
+function hostLevel(){if(!G||G.ph==='lobby')return 0;if(G.ph==='final')return (G.rv||0)>=topList().length?1:4;return lvlAt(G.qi)}
+const HEAT=['','🔥 Calentando motores','🔥🔥 Se está poniendo caliente','🔥🔥🔥 Esto está que arde','🔥🔥🔥🔥 ¡Fuego total!'];
+function renderPlay(){setFire(hostLevel());$('#app').innerHTML=`<div class="stage">${playBar()}<div class="pbody">${G.ph==='lobby'?lobbyHTML():G.ph==='intro'?introHTML():G.ph==='q'?qHTML():G.ph==='res'?resHTML():finalHTML()}</div>${G.paused&&G.ph==='q'?'<div class="pausa">⏸ En pausa</div>':''}</div>`;if(G.ph==='q')paintTimer();if(G.ph==='lobby'&&G.mode==='live'&&G.roomSt==='ok')drawQR()}
 function lobbyHTML(){const g=G.g,c=src(g.cover);const ps=[...G.P.values()];
   const live=G.mode==='live';
   const st=live?(G.roomSt==='ok'?`<div class="pin qrbox"><div id="qr" class="qr" aria-label="Código QR para entrar"></div><div><span>PIN del juego</span><b class="pinn">${G.pin}</b><small>Escaneen el código o abran <span style="font-weight:800;color:#fff">${esc(location.host+location.pathname)}</span> y escriban el PIN. No necesitan cuenta.</small>${location.protocol==='file:'?'<small style="color:#ffd36b">Estás abriendo el archivo desde tu computadora: súbelo a Netlify para que los celulares puedan entrar.</small>':''}</div></div>`:G.roomSt==='connecting'?'<p class="note">Conectando la sala en vivo…</p>':`<p class="note">${esc(G.roomErr||'No se pudo conectar.')} <button class="btn sm gold" data-act="setupFromPlay">Revisar conexión</button></p>`):`<p class="note">Juegan los jugadores de este juego. Durante cada pregunta tocas a cada persona y su respuesta.${ps.length?'':' <b>Este juego aún no tiene jugadores</b>: agrégalos al editarlo.'}</p>`;
@@ -509,7 +521,8 @@ function lobbyHTML(){const g=G.g,c=src(g.cover);const ps=[...G.P.values()];
   <div class="joined">${live&&G.roomSt==='ok'?manualHTML():''}<h3>${live?'En la sala':'Jugadores'} (${ps.length})</h3><div class="bubbles">${ps.length?ps.map(p=>`<div class="bub">${av(p,60)}<span>${esc(p.name)}${p.manual?'<br><small style="opacity:.7">📱 urna</small>':''}</span></div>`).join(''):`<p class="note">${live?'Esperando a que entren…':'Nadie todavía.'}</p>`}</div></div></div>`}
 function manualHTML(){const con=new Set([...G.P.values()].filter(p=>!p.manual&&p.rid).map(p=>p.rid));const cand=(G.g.players||[]).map(id=>D.players[id]).filter(p=>p&&!con.has(p.id));
   return `<div class="sinc"><h3>Sin celular o sin cuenta</h3><p>Tócalas para meterlas a la sala; tú marcas su respuesta en cada pregunta.</p>${cand.length?`<div class="chips">${cand.map(p=>`<button class="chip" data-act="manual" data-id="${esc(p.id)}" aria-pressed="${G.P.has('r'+p.id)}">${av(p,32)}${esc(p.name)}</button>`).join('')}</div>`:'<p>Agrega jugadores a este juego (al editarlo) para que aparezcan aquí.</p>'}</div>`}
-function introHTML(){const q=G.qs[G.qi];return `<div class="intro"><div><p>Pregunta ${G.qi+1} de ${G.qs.length} · ${TY[q.type]}</p><h1>${esc(q.text)}</h1></div></div>`}
+function introHTML(){const q=G.qs[G.qi];const lv=lvlAt(G.qi),pl=G.qi>0?lvlAt(G.qi-1):0;const prevR=G.qi>0?(G.qs[G.qi-1].round||''):'';const newR=q.round&&q.round!==prevR;
+  return `<div class="intro"><div>${lv>pl?`<p class="heat">${HEAT[lv]}</p>`:''}${newR?`<p style="color:#fff;font-size:28px">${esc(q.round)}</p>`:''}<p>Pregunta ${G.qi+1} de ${G.qs.length} · ${TY[q.type]}</p><h1>${esc(q.text)}</h1></div></div>`}
 function tileHTML(o,k,q){const im=src(o.img);return `<div class="tile" style="--c:${AC[k%6]}"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${q.type==='vote'?av(o,56):im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(oLabel(o,q))}</span></div>`}
 function qHTML(){const q=G.qs[G.qi],opts=qOpts(q);const imgs=(q.imgs||[]).map(src).filter(Boolean);
   return `<h2 class="qtext">${esc(q.text)}</h2><div class="qmid"><div class="timer">${G.limit?`<svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="48" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/><circle id="tring" cx="55" cy="55" r="48" fill="none" stroke="#e5b53d" stroke-width="10" stroke-linecap="round" stroke-dasharray="302" stroke-dashoffset="0"/></svg><b id="tnum">${G.limit}</b>`:'<b style="font-size:40px">∞</b>'}</div><div class="qimgs">${imgs.map(u=>`<img src="${esc(u)}" alt="">`).join('')}</div><div class="acount"><b id="acnt">${Object.keys(G.A[G.qi]).length}</b>respuestas</div></div>
@@ -527,7 +540,7 @@ function resHTML(){const q=G.qs[G.qi],opts=qOpts(q),A=G.A[G.qi],ans=Object.entri
     body=opts.map((o,k)=>{const vs=ans.filter(([,a])=>a.r===k);const pct=tot?Math.round(vs.length*100/tot):0;const im=src(o.img);const win=!hasOk&&mx>0&&vs.length===mx;
       return `<div class="brow ${hasOk?(o.ok?'ok':'no'):''}" style="--c:${AC[k%6]}"><div class="blab"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${q.type==='vote'?av(o,44):im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(oLabel(o,q))}${o.ok?' ✓':''}${win?' <span class="crown">👑</span>':''}</span></div><div class="btrack"><i style="--w:${pct}%"></i></div><div class="bnum"><b>${pct}%</b><small>${vs.length} voto${vs.length===1?'':'s'}</small></div>${vs.length&&G.g.showVoters?`<div class="bvot">${vs.slice(0,14).map(([pid])=>av(G.P.get(pid),30)).join('')}${vs.length>14?`<span>+${vs.length-14}</span>`:''}</div>`:''}</div>`}).join('')+(G.g.showVoters?'':'<p class="note" style="text-align:center">🤫 Votos anónimos: nadie sabe quién votó qué.</p>')}
   const exp=G.showRes&&q.exp?`<div class="exp">💡 ${esc(q.exp)}</div>`:'';
-  let board='';if(G.showRes&&G.g.scoring&&(scorable(q)||q.type==='open')){const top=[...G.P.values()].sort((a,b)=>b.score-a.score).slice(0,5);board=`<div class="board"><h3>Puntuación</h3>${top.map((p,i)=>`<div class="lrow"><span>${i+1}</span>${av(p,34)}<span>${esc(p.name)} ${A[p.pid]&&A[p.pid].pts?`<span class="g">+${A[p.pid].pts}</span>`:''}</span><span>${p.score}</span></div>`).join('')}</div>`}
+  let board='';if(G.showRes&&G.g.showScores&&G.g.scoring&&(scorable(q)||q.type==='open')){const top=[...G.P.values()].sort((a,b)=>b.score-a.score).slice(0,5);board=`<div class="board"><h3>Puntuación</h3>${top.map((p,i)=>`<div class="lrow"><span>${i+1}</span>${av(p,34)}<span>${esc(p.name)} ${A[p.pid]&&A[p.pid].pts?`<span class="g">+${A[p.pid].pts}</span>`:''}</span><span>${p.score}</span></div>`).join('')}</div>`}
   const last=G.qi>=G.qs.length-1;
   return `<div class="rhead2"><h2>${esc(q.text)}</h2><p>${tot} de ${G.P.size} respondieron</p></div>${body}${exp}${board}
   <div class="nav"><button class="btn ghost" style="color:#fff" data-act="prev" ${G.qi>0?'':'disabled'}>◀ Anterior</button><button class="btn ghost" style="color:#fff" data-act="toggleRes">${G.showRes?'Ocultar resultados':'Mostrar resultados'}</button><button class="btn gold" data-act="next">${last?'Ver resultados finales 🏆':'Siguiente ▶'}</button></div>`}
@@ -540,30 +553,29 @@ function summary(){const ps=[...G.P.values()];let answers=0,mostQ=null,mostN=-1;
 function votePlayer(o,q){if(q.type==='vote')return {key:o.t.toLowerCase(),name:o.t,emoji:o.emoji,img:o.img,color:o.color};
   const t=String(o.t||'').trim().toLowerCase();const p=Object.values(D.players).find(p=>{const n=p.name.toLowerCase();return t===n||t===(p.emoji+' '+p.name).toLowerCase()||t.endsWith(' '+n)});
   return p?{key:p.name.toLowerCase(),name:p.name,emoji:p.emoji,img:p.img,color:p.color}:null}
-function voteTop(){const T={};G.qs.forEach((q,i)=>{if(q.type!=='vote'&&q.type!=='poll')return;const A=Object.values(G.A[i]);if(!A.length)return;const opts=qOpts(q);const c=opts.map((o,k)=>A.filter(a=>a.r===k).length);const mx=Math.max(...c);
-    opts.forEach((o,k)=>{if(!c[k])return;const p=votePlayer(o,q);if(!p)return;const t=T[p.key]||(T[p.key]={p,votes:0,wins:[]});t.votes+=c[k];if(c[k]===mx)t.wins.push({q,pct:Math.round(c[k]*100/A.length)})})});
-  return Object.values(T).sort((a,b)=>b.votes-a.votes||b.wins.length-a.wins.length).slice(0,3)}
+function finalRank(){const E={};const key=s=>String(s||'').trim().toLowerCase();
+  const get=(name,b)=>E[key(name)]||(E[key(name)]={name,emoji:b.emoji,img:b.img,color:b.color,quiz:0,votes:0,vpts:0,wins:[],pid:null});
+  G.P.forEach(p=>{const e=get(p.name,p);e.quiz+=p.score;e.pid=e.pid||p.pid;if(!e.img&&p.img)e.img=p.img});
+  G.qs.forEach((q,i)=>{if(q.type!=='vote'&&q.type!=='poll')return;const A=Object.values(G.A[i]);if(!A.length)return;const opts=qOpts(q);const c=opts.map((o,k)=>A.filter(a=>a.r===k).length);const mx=Math.max(...c);const per=100*Math.max(1,q.mult||1);
+    opts.forEach((o,k)=>{const vp=votePlayer(o,q);if(!vp)return;const e=get(vp.name,vp);if(!c[k])return;e.votes+=c[k];e.vpts+=c[k]*per;if(c[k]===mx)e.wins.push({q,pct:Math.round(c[k]*100/A.length)})})});
+  return Object.values(E).map(e=>({...e,p:e,total:e.quiz+e.vpts})).sort((a,b)=>b.total-a.total||b.votes-a.votes)}
+const topList=()=>finalRank().filter(e=>e.total>0).slice(0,3);
 const TITLES=['La reina de la noche 👑','La favorita del chisme 💅','La sospechosa de siempre 🕵️‍♀️'];
 function verdict(t,i){const w=t.wins.length;const pool=w>=3?['Arrasó: el grupo no tuvo ninguna duda.','Dominó la noche de principio a fin. Nadie se sorprendió.','Tres coronas o más: esto ya es una reputación.']:w===2?['Doble corona: el grupo ya la tiene fichada.','Dos veces la más votada. Coincidencia, no creo.','El grupo habló dos veces y dijo lo mismo.']:w===1?['Le bastó una pregunta para hacerse famosa.','Una sola corona, pero con mucho impacto.','Ganó una, y esa una dice mucho.']:['Siempre aparece en las sospechas, aunque nunca gana.','Nunca la más votada, pero siempre en la lista.','Discreta, pero el grupo la tiene vigilada.'];return pool[(t.votes+i)%pool.length]}
-function analysisHTML(t,i){const p=t.p;return `<div class="award" style="align-items:flex-start">${av(p,64)}<span><small>${TITLES[i]}</small><b style="font-size:22px">${esc(p.name)}</b><br><span style="font-weight:700">${t.votes} voto${t.votes===1?'':'s'} en total</span>${t.wins.length?`<ul style="margin:6px 0;padding-left:18px">${t.wins.map(w=>`<li>La más votada en «${esc(w.q.text)}» (${w.pct}%)</li>`).join('')}</ul>`:'<br>'}<i>${esc(verdict(t,i))}</i></span></div>`}
-function top3HTML(){const top=voteTop();if(!top.length)return '';const rv=G.rv||0;const order=[1,0,2];
-  return `<h2 style="margin:22px 0 4px;text-align:center">🏆 Top 3 de la noche</h2><p style="text-align:center;opacity:.85;margin:0">Las más votadas por el grupo</p>
-  <div class="podium">${order.map(i=>{const t=top[i];if(!t)return '<div></div>';const shown=rv>=top.length-i;return `<div class="pod">${shown?av(t.p,i?64:84):`<span class="av" style="--c:#2a4636;width:${i?64:84}px;height:${i?64:84}px;font-size:${i?30:40}px">❓</span>`}<div class="nm">${shown?esc(t.p.name):'???'}</div><div>${shown?t.votes+(t.votes===1?' voto':' votos'):'&nbsp;'}</div><div class="blk" style="height:${[150,110,80][i]}px;background:${['#e5b53d','#dfe6e9','#e0975e'][i]}">${i+1}</div></div>`}).join('')}</div>
-  ${rv<top.length?`<div class="nav" style="justify-content:center"><button class="btn gold big" data-act="reveal">Revelar el puesto #${top.length-rv} 🥁</button></div>`:`<h2 style="margin:10px 0 12px">Análisis del Top 3</h2><div class="awards">${top.map((t,i)=>analysisHTML(t,i)).join('')}</div>`}`}
-function finalHTML(){const S=summary();const rank=[...S.ps].sort((a,b)=>b.score-a.score);const hasPts=G.g.scoring&&rank.some(p=>p.score>0);
-  const pod=hasPts?`<div class="podium">${[1,0,2].map(i=>{const p=rank[i];if(!p)return '<div></div>';return `<div class="pod">${av(p,i?64:84)}<div class="nm">${esc(p.name)}</div><div>${p.score} pts</div><div class="blk" style="height:${[150,110,80][i]}px;background:${['#e5b53d','#dfe6e9','#e0975e'][i]}">${i+1}</div></div>`}).join('')}</div><div class="board"><h3>Clasificación final</h3>${rank.map((p,i)=>`<div class="lrow"><span>${i+1}</span>${av(p,34)}<span>${esc(p.name)}</span><span>${p.score}</span></div>`).join('')}</div>`:'';
-  const winner=hasPts?rank[0]:null;
-  const t3=top3HTML();const done=!t3||(G.rv||0)>=voteTop().length;
-  if(!done)return `<div class="final"><h1>¡Llegó el momento! 🎄</h1><p>${esc(G.g.name)}</p>${t3}</div>`;
-  return `<div class="final"><h1>${hasPts?`¡${esc(winner.name)} gana en puntos! 🏆`:'¡Así votó el grupo! 🎄'}</h1><p>${esc(G.g.name)}</p>${t3}${hasPts?'<h2 style="margin:26px 0 0;text-align:center">Puntuación</h2>':''}${pod}
+function analysisHTML(t,i){const p=t.p;return `<div class="award" style="align-items:flex-start">${av(p,64)}<span><small>${TITLES[i]}</small><b style="font-size:22px">${esc(p.name)}</b><br><span style="font-weight:700">${t.total} puntos · ${t.votes} voto${t.votes===1?'':'s'} recibido${t.votes===1?'':'s'}</span>${t.wins.length?`<ul style="margin:6px 0;padding-left:18px">${t.wins.map(w=>`<li>La más votada en «${esc(w.q.text)}» (${w.pct}%)</li>`).join('')}</ul>`:'<br>'}<i>${esc(verdict(t,i))}</i></span></div>`}
+function podiumHTML(top,rv){const order=[1,0,2];return `<div class="podium">${order.map(i=>{const t=top[i];if(!t)return '<div></div>';const shown=rv>=top.length-i;return `<div class="pod">${shown?av(t.p,i?64:84):`<span class="av" style="--c:#2a4636;width:${i?64:84}px;height:${i?64:84}px;font-size:${i?30:40}px">❓</span>`}<div class="nm">${shown?esc(t.name):'???'}</div><div>${shown?t.total+' pts':'&nbsp;'}</div><div class="blk" style="height:${[150,110,80][i]}px;background:${['#e5b53d','#dfe6e9','#e0975e'][i]}">${i+1}</div></div>`}).join('')}</div>`}
+function finalHTML(){const S=summary();const R=finalRank();const top=R.filter(e=>e.total>0).slice(0,3);const rv=G.rv||0;
+  if(top.length&&rv<top.length)return `<div class="final"><h1>¡Llegó el momento! 🔥</h1><p>${esc(G.g.name)}</p><h2 style="margin:18px 0 0;text-align:center">🏆 Top 3 de la noche</h2>${podiumHTML(top,rv)}<div class="nav" style="justify-content:center"><button class="btn gold big" data-act="reveal">Revelar el puesto #${top.length-rv} 🥁</button></div></div>`;
+  const table=G.showAll?`<div class="board"><h3>Tabla de todas</h3>${R.map((e,i)=>`<div class="lrow"><span>${i+1}</span>${av(e.p,34)}<span>${esc(e.name)} <span class="g" style="color:#ffd36b">${e.votes} voto${e.votes===1?'':'s'}</span></span><span>${e.total} pts</span></div>`).join('')}</div>`:`<div class="nav" style="justify-content:center"><button class="btn gold" data-act="showAll">📋 Ver la tabla de todas</button></div>`;
+  return `<div class="final"><h1>${top.length?`¡${esc(top[0].name)} gana la noche! 🏆`:'¡Así votó el grupo! 🎄'}</h1><p>${esc(G.g.name)}</p>${top.length?podiumHTML(top,top.length):''}
+  ${top.length?`<h2 style="margin:10px 0 12px">Análisis del Top 3</h2><div class="awards">${top.map((t,i)=>analysisHTML(t,i)).join('')}</div>`:''}
+  ${table}
   <div class="stats"><div class="stat"><b>${S.ps.length}</b><span>participantes</span></div><div class="stat"><b>${S.part}%</b><span>de participación</span></div><div class="stat"><b>${S.answers}</b><span>respuestas en total</span></div>${S.mostQ?`<div class="stat"><b>${S.mostN}</b><span>en la pregunta más votada: ${esc(S.mostQ.text)}</span></div>`:''}</div>
-  ${S.star&&!voteTop().length?`<div class="exp" style="text-align:center;font-size:22px">👑 <b>${esc(S.star[0])}</b> fue la más votada de la noche (${S.star[1]} pregunta${S.star[1]===1?'':'s'})</div>`:''}
   ${S.aw.length?`<h2 style="margin:22px 0 12px">Premios de la noche</h2><div class="awards">${S.aw.map(a=>`<div class="award">${a.q.type==='vote'?av(a.w[0],54):'<span style="font-size:40px">🏅</span>'}<span><small>${esc(a.q.text)}</small><b>${a.w.map(o=>esc(oLabel(o,a.q))).join(' y ')}</b> · ${a.pct}%</span></div>`).join('')}</div>`:''}
   <h2 style="margin:24px 0 12px">Todas las preguntas</h2>${G.qs.map((q,i)=>{const A=Object.entries(G.A[i]);const opts=qOpts(q);return `<details><summary>${i+1}. ${esc(q.text)} — ${A.length} respuesta${A.length===1?'':'s'}</summary>${q.type==='open'?A.map(([pid,a])=>`<p>${G.g.showVoters?esc(G.P.get(pid)?.name)+': ':'💬 '}${esc(a.r)}</p>`).join(''):opts.map((o,k)=>{const n=A.filter(([,a])=>a.r===k).length;return `<p>${SH[k%6]} ${esc(oLabel(o,q))}${o.ok?' ✓':''}: <b>${n}</b> (${A.length?Math.round(n*100/A.length):0}%)</p>`}).join('')}</details>`}).join('')}
   <div class="nav"><button class="btn ghost" style="color:#fff" data-act="share">Copiar resultados para compartir</button><button class="btn ghost" style="color:#fff" data-act="again">Jugar otra vez</button><button class="btn gold" data-act="exit">Volver a Mis juegos</button></div></div>`}
-function shareText(){const S=summary();const rank=[...S.ps].sort((a,b)=>b.score-a.score);let t=`🎄 ${G.g.name}\n`;
-  if(G.g.scoring&&rank.some(p=>p.score>0))t+='\n🏆 Clasificación\n'+rank.map((p,i)=>`${i+1}. ${p.name} — ${p.score} pts`).join('\n')+'\n';
-  {const top=voteTop();if(top.length)t+='\n👑 Top 3 de la noche\n'+top.map((x,i)=>`${i+1}. ${x.p.name} — ${x.votes} votos`).join('\n')+'\n'}
+function shareText(){const S=summary();let t=`🎄 ${G.g.name}\n`;
+  {const R=finalRank().filter(e=>e.total>0);if(R.length)t+='\n🏆 Clasificación\n'+R.map((e,i)=>`${i===0?'👑':i===1?'🥈':i===2?'🥉':i+1+'.'} ${e.name} — ${e.total} pts`).join('\n')+'\n'}
   if(S.aw.length)t+='\n🏅 Premios\n'+S.aw.map(a=>`• ${a.q.text} → ${a.w.map(o=>o.t).join(' y ')} (${a.pct}%)`).join('\n')+'\n';
   t+=`\n${S.ps.length} participantes · ${S.part}% de participación`;return t}
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const cols=['#c8102e','#e5b53d','#1f8a4c','#fff','#e0457b'];for(let i=0;i<70;i++){const c=document.createElement('i');c.className='conf';c.style.left=Math.random()*100+'vw';c.style.background=cols[i%5];c.style.setProperty('--x',(Math.random()*200-100)+'px');c.style.animationDuration=(2.5+Math.random()*2.5)+'s';c.style.animationDelay=Math.random()*.8+'s';document.body.appendChild(c);setTimeout(()=>c.remove(),6000)}}
@@ -664,7 +676,7 @@ const smallCache=new Map();
 async function small(r,max){if(!r)return null;const u=src(r);if(!u)return null;const k=max+':'+u.length+':'+u.slice(-48);if(smallCache.has(k))return smallCache.get(k);let out=null;try{out=await toDataURL(await compress(dataToBlob(u),max))}catch(e){}smallCache.set(k,out);return out}
 async function buildMedia(q){const opts=qOpts(q);const o=await Promise.all(opts.map(x=>small(x.img,320)));const m={im:await small(q.imgs&&q.imgs[0],720)||null};o.forEach((v,i)=>{if(v)m['o'+i]=v});return m}
 async function rosterMsg(){const ps=(G.g.players||[]).map(id=>D.players[id]).filter(Boolean).slice(0,40);return {r:await Promise.all(ps.map(async p=>({id:p.id,n:p.name.slice(0,20),e:p.emoji,c:p.color,i:await small(p.img,160)||null})))}}
-function stateMsg(){const q=G.qs[G.qi];const m={run:G.run,pin:G.pin,ph:G.ph,qi:G.qi,n:G.qs.length,pz:G.paused,name:G.g.name.slice(0,60)};
+function stateMsg(){const q=G.qs[G.qi];const m={run:G.run,pin:G.pin,ph:G.ph,qi:G.qi,n:G.qs.length,pz:G.paused,name:G.g.name.slice(0,60),lv:hostLevel()};if(G.ph==='final'){m.rvd=(G.rv||0)>=topList().length}
   if(q&&(G.ph==='intro'||G.ph==='q'||G.ph==='res')){const opts=qOpts(q);m.q={t:q.text,ty:q.type,o:q.type==='open'?[]:opts.map(o=>({t:oLabel(o,q).slice(0,60)}))}}
   if(G.ph==='q'){m.dl=G.limit?Math.max(0,Math.round(G.limit*1000-curEl())):null;if(m.dl!=null)m.end=now()+m.dl;m.lim=G.limit;m.ans=Object.keys(G.A[G.qi])}
   if(G.ph==='res'){m.sh=G.showRes;if(G.showRes&&q.type!=='open'){const opts=qOpts(q),A=Object.values(G.A[G.qi]);m.cnt=opts.map((o,k)=>A.filter(a=>a.r===k).length);m.ok=opts.map((o,k)=>o.ok?k:-1).filter(k=>k>=0)}}
@@ -675,7 +687,7 @@ function emitAll(){if(!G||!roomRef||G.mode!=='live'||G.roomSt!=='ok'||G.ph==='en
   w('taken',[...G.P.values()].filter(p=>!p.manual&&p.on&&p.rid).map(p=>p.rid));
   if(!G.rosterSent){G.rosterSent=true;rosterMsg().then(m=>{if(G===g&&roomRef)w('roster',m)})}
   const q=G.qs[G.qi];if(q&&(G.ph==='intro'||G.ph==='q'||G.ph==='res')){const key=G.run+'-'+G.qi;G.media=G.media||{};if(!G.media[key]){G.media[key]=1;buildMedia(q).then(m=>{if(roomRef)roomRef.child('media/'+key).set(m).catch(e=>console.warn(e))})}}
-  if(G.ph==='res'||G.ph==='final'){const rank=[...G.P.values()].sort((a,b)=>b.score-a.score);const s={};const A=G.A[G.qi]||{};rank.slice(0,80).forEach((p,i)=>{const a=A[p.pid];s[p.pid]=[p.score,a?a.pts||0:0,a?(a.ok===true?1:a.ok===false?0:2):-1,i+1]});w('score',{run:G.run,s,sc:!!G.g.scoring,any:rank.some(p=>p.score>0),qp:G.ph==='res'&&!!G.qs[G.qi]&&(scorable(G.qs[G.qi])||G.qs[G.qi].type==='open')})}}
+  if(G.ph==='res'||G.ph==='final'){const rank=[...G.P.values()].sort((a,b)=>b.score-a.score);const s={};const A=G.A[G.qi]||{};rank.slice(0,80).forEach((p,i)=>{const a=A[p.pid];s[p.pid]=[p.score,a?a.pts||0:0,a?(a.ok===true?1:a.ok===false?0:2):-1,i+1]});const fr={};if(G.ph==='final'&&(G.rv||0)>=topList().length){finalRank().forEach((e,i)=>{if(e.pid)fr[e.pid]=[i+1,e.total]})}w('score',{run:G.run,s,fr,show:!!G.g.showScores,sc:!!G.g.scoring,any:rank.some(p=>p.score>0),qp:G.ph==='res'&&!!G.qs[G.qi]&&(scorable(G.qs[G.qi])||G.qs[G.qi].type==='open')})}}
 function drawQR(){const el=$('#qr');if(!el||!G)return;const url=joinUrl();loadLib(QR_URL,'QRCode').then(Q=>{if(!document.body.contains(el))return;el.innerHTML='';new Q(el,{text:url,width:256,height:256,correctLevel:Q.CorrectLevel.M})}).catch(()=>{el.remove()})}
 const joinUrl=()=>location.origin+location.pathname+'#pin='+(G?G.pin:'');
 
@@ -901,7 +913,7 @@ dpick.addEventListener('change',()=>{const f=dpick.files[0];if(f)readDoc(f)});
 /* ---------- jugador (celular) ---------- */
 const PL={st:null,roster:[],taken:[],score:null,step:'pin',me:null,pin:'',ans:{},dlAt:0,frozen:0,err:'',media:{},fb:undefined,offs:[],pid:null};
 let raf=null;
-function pRender(){document.body.classList.add('night');const a=$('#app');const s=PL.st;let h='';
+function pRender(){document.body.classList.add('night');const a=$('#app');const s=PL.st;let h='';setFire(PL.step==='in'&&s&&s.lv?Math.min(3,s.lv):0);
   if(PL.fb===undefined)h='<h1>🎄 Trivia Navideña</h1><p class="center">Conectando…</p>';
   else if(PL.fb===false)h=`<h1>🎄 Trivia Navideña</h1><p class="center">${esc(fbErr(FB.err))}</p><button class="btn gold" data-act="retry">Intentar de nuevo</button>`;
   else if(PL.step==='pin')h=`<h1>🎄 Trivia Navideña</h1><h2>Escribe el PIN</h2><form data-form="pin"><input class="pinput" id="pinIn" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(PL.pin)}" aria-label="PIN del juego"><p class="err center">${esc(PL.err)}</p><button class="btn gold big" style="width:100%">Entrar</button></form><p class="center" style="opacity:.75">El PIN aparece en la pantalla grande. No necesitas cuenta.</p>`;
@@ -919,13 +931,13 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
       else{const q=s.q||{o:[]};h=`<div class="tbar"><i id="ptb"></i></div><h2>${esc(q.t)}</h2>${md.im?`<img src="${esc(src(md.im))}" alt="" style="max-height:28vh;max-width:100%;border-radius:16px;align-self:center;object-fit:contain">`:''}${s.pz?'<p class="note center">⏸ El juego está en pausa</p>':''}
         ${q.ty==='open'?`<form data-form="open"><input id="opIn" maxlength="80" placeholder="Tu respuesta" style="font-size:20px"><button class="btn gold big" style="width:100%;margin-top:12px">Enviar</button></form>`:`<div class="tiles">${(q.o||[]).map((o,k)=>{const im=src(md['o'+k]);return `<button class="tile" style="--c:${AC[k%6]}" data-act="pa" data-k="${k}"><span class="sh" aria-hidden="true">${SH[k%6]}</span>${im?`<img src="${esc(im)}" alt="">`:''}<span>${esc(o.t)}</span></button>`}).join('')}</div>`}`}}
     else if(s.ph==='res'){const k=s.run+':'+s.qi;const mine=PL.ans[k];const sc_=PL.score&&PL.score.run===s.run&&PL.score.s&&PL.score.s[PL.pid];const q=s.q||{};
-      let v='';if(sc_&&sc_[2]===1)v=`<div class="verdict" style="background:#1f8a4c">¡Correcto! 🎉<small>+${sc_[1]} puntos</small></div>`;
+      let v='';if(sc_&&sc_[2]===1)v=`<div class="verdict" style="background:#1f8a4c">¡Correcto! 🎉<small>${PL.score.show?'+'+sc_[1]+' puntos':'Los puntos se revelan al final'}</small></div>`;
       else if(sc_&&sc_[2]===0)v=`<div class="verdict" style="background:#c8102e">Incorrecto 😅<small>¡En la próxima!</small></div>`;
       else if(mine!==undefined&&q.o&&q.o[mine])v=`<div class="verdict" style="background:${AC[mine%6]}">Votaste por<small>${esc(q.o[mine].t)}</small></div>`;
       else if(mine!==undefined)v=`<div class="verdict" style="background:#2763c4">Respondiste<small>${esc(mine)}</small></div>`;
       else v=`<div class="verdict" style="background:rgba(255,255,255,.12)">Sin respuesta<small>Se acabó el tiempo</small></div>`;
-      h=`<h2>${esc(q.t)}</h2>${v}${sc_&&PL.score.sc&&PL.score.any&&PL.score.qp?`<p class="center" style="font-size:20px;font-weight:800">Vas en el puesto #${sc_[3]} con ${sc_[0]} puntos</p>`:''}<p class="center" style="opacity:.8">Mira los resultados en la pantalla grande.</p>`}
-    else if(s.ph==='final'){const sc_=PL.score&&PL.score.run===s.run&&PL.score.s&&PL.score.s[PL.pid];h=`<div class="center">${meAv}</div><h1>¡Se terminó! 🏆</h1>${sc_&&PL.score.sc&&PL.score.any?`<p class="center" style="font-size:22px;font-weight:800">Quedaste en el puesto #${sc_[3]} con ${sc_[0]} puntos</p>`:'<p class="center">¡Gracias por jugar!</p>'}`}}
+      h=`<h2>${esc(q.t)}</h2>${v}${sc_&&PL.score.show&&PL.score.sc&&PL.score.any&&PL.score.qp?`<p class="center" style="font-size:20px;font-weight:800">Vas en el puesto #${sc_[3]} con ${sc_[0]} puntos</p>`:''}<p class="center" style="opacity:.8">Mira los resultados en la pantalla grande.</p>`}
+    else if(s.ph==='final'){const fr=PL.score&&PL.score.run===s.run&&PL.score.fr&&PL.score.fr[PL.pid];h=`<div class="center">${meAv}</div>${s.rvd?`<h1>¡Se terminó! 🏆</h1>${fr?`<p class="center" style="font-size:22px;font-weight:800">Quedaste en el puesto #${fr[0]} con ${fr[1]} puntos</p>`:'<p class="center">¡Gracias por jugar!</p>'}`:'<h1>🥁 ¡Llegó el momento!</h1><p class="center" style="font-size:20px">Mira la pantalla grande: se está revelando el Top 3.</p>'}`}}
   const foot=PL.step==='in'?`<button class="pb" data-act="pleave">Salir de la partida</button>`:PL.step==='pin'?`<button class="pb" data-act="becomeHost" style="opacity:.8">👑 Soy la anfitriona</button>`:'';
   const op=$('#opIn');const opv=op&&op.value;
   a.innerHTML=`<div class="phone">${h}<div class="row" style="justify-content:center;margin-top:auto"><button class="pb" data-act="psnd">${sound?'🔊':'🔇'} Sonido</button>${foot}</div></div>`;
@@ -1044,7 +1056,8 @@ document.addEventListener('click',async e=>{
   case 'award':{const A=G.A[G.qi][id],p=G.P.get(id),q=G.qs[G.qi];if(!A||!p)break;const v=A.pts?0:1000*(q.mult??1);p.score+=v-A.pts;A.pts=v;render();emitAll();break}
   case 'share':{const t=shareText();try{await navigator.clipboard.writeText(t);toast('Resultados copiados. Pégalos en tu chat 🎄')}catch(err){openModal(`<div class="mhead"><h2>Copia los resultados</h2><button class="x" data-act="mclose" aria-label="Cerrar">×</button></div><textarea rows="12" readonly>${esc(t)}</textarea>`)}break}
   case 'again':startPlay(G.g.id,true);break;
-  case 'reveal':{G.rv=(G.rv||0)+1;const n=voteTop().length;snd(G.rv>=n?'end':'reveal');render();if(G.rv>=n)confetti();break}
+  case 'reveal':{G.rv=(G.rv||0)+1;const n=topList().length;snd(G.rv>=n?'end':'reveal');render();emitAll();if(G.rv>=n)confetti();break}
+  case 'showAll':G.showAll=true;render();break;
   // celular
   case 'pr':PL.me.rid=id;if(id){const r=PL.roster.find(x=>x.id===id);if(r){PL.me.n=r.n;PL.me.e=r.e;PL.me.c=r.c;PL.me.img=r.i||null}}else PL.me.img=null;pRenderKeep();break;
   case 'pe':PL.me.e=b.dataset.e;pRenderKeep();break;
@@ -1073,6 +1086,7 @@ document.addEventListener('click',async e=>{
   }});
 
 /* ---------- inicio ---------- */
+(function fire(){const f=$('#fire');f.innerHTML=Array.from({length:22},(_,i)=>{const w=8+Math.random()*10;return `<i style="left:${i*4.7-3+Math.random()*3}%;width:${w}vw;animation-duration:${.5+Math.random()*.9}s;animation-delay:${-Math.random()}s"></i>`}).join('')})();
 (function snow(){const s=$('#snow');s.innerHTML=Array.from({length:40},()=>{const z=2+Math.random()*5;return `<i style="left:${Math.random()*100}%;width:${z}px;height:${z}px;--x:${Math.random()*80-40}px;animation-duration:${8+Math.random()*10}s;animation-delay:${-Math.random()*18}s"></i>`}).join('')})();
 async function boot(){const hs=location.hash;let host=false;
   try{host=hs==='#anfitriona'||(!/pin=/.test(hs)&&localStorage.getItem('tn-host')==='1')}catch(e){host=hs==='#anfitriona'}
