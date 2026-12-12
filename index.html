@@ -45,11 +45,15 @@ label>input,label>select,label>textarea{margin-top:6px;font-weight:400}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:1;display:none;overflow:hidden}
 body.night #snow{display:block}
 #fire{position:fixed;left:0;right:0;bottom:0;height:0;pointer-events:none;z-index:1;transition:height 1.4s ease;overflow:hidden}
-#fire::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(255,90,0,.6),rgba(255,140,0,.2) 55%,transparent)}
+#fire{opacity:.7}
+#fire::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(255,90,0,.4),rgba(255,140,0,.12) 55%,transparent)}
 #fire i{position:absolute;bottom:-25%;height:125%;border-radius:50% 50% 22% 22%;background:radial-gradient(ellipse at 50% 100%,#fff6c2 0%,#ffd23f 16%,#ff8a00 38%,rgba(214,40,57,.85) 58%,transparent 70%);filter:blur(3px);mix-blend-mode:screen;transform-origin:50% 100%;animation:flick ease-in-out infinite alternate}
 @keyframes flick{0%{transform:scaleY(.82) scaleX(1.06) translateY(5%)}50%{transform:scaleY(1.1) scaleX(.94)}100%{transform:scaleY(.94) scaleX(1.03) translateY(2%)}}
-body.f1 #fire{height:9vh}body.f2 #fire{height:17vh}body.f3 #fire{height:27vh}body.f4 #fire{height:34vh}
-body.night.f3,body.night.f4{background:radial-gradient(900px 500px at 50% 110%,rgba(255,80,0,.45),transparent 70%) fixed,radial-gradient(900px 500px at 50% -10%,#1f7352,transparent 65%) fixed,#0a2d21}
+body.f1 #fire{height:5vh}body.f2 #fire{height:9vh}body.f3 #fire{height:13vh}body.f4 #fire{height:18vh}
+body.night.f3,body.night.f4{background:radial-gradient(900px 400px at 50% 115%,rgba(255,80,0,.22),transparent 70%) fixed,radial-gradient(900px 500px at 50% -10%,#1f7352,transparent 65%) fixed,#0a2d21}
+.cd{font:700 clamp(120px,22vw,260px)/1 Fredoka,Nunito,sans-serif;color:var(--gold);animation:cdpop .9s ease-out;text-shadow:0 10px 40px rgba(0,0,0,.35)}
+@keyframes cdpop{0%{transform:scale(.3);opacity:0}40%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
+.phone .cd{font-size:140px;text-align:center}
 .heat{font:700 clamp(22px,3vw,32px) Fredoka,Nunito,sans-serif;color:#ffb347;margin:0 0 14px;animation:zoom .6s ease-out}
 body.night{background:radial-gradient(900px 500px at 50% -10%,#1f7352,transparent 65%) fixed,#0a2d21;color:#fff}
 #snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;opacity:.75;animation:fall linear infinite}
@@ -497,6 +501,8 @@ function startPlay(gid,keep){const g=D.games[gid];if(!g)return;if(!g.qs.length){
   V.s='play';Z={};render();scrollTo(0,0);if(G.mode==='live')connectRoom();else emitAll()}
 function setLocalP(){G.P=new Map();(G.g.players||[]).forEach(id=>{const p=rosterP(id);if(p)G.P.set(p.pid,p)})}
 function curEl(){return G.el}
+function startCountdown(){clearTimeout(introT);G.ph='count';G.cd=3;const step=()=>{if(!G||G.ph!=='count')return;if(G.cd>0){snd('tick');render();emitAll();G.cd--;introT=setTimeout(step,1000)}else{G.cd=0;snd('go');render();emitAll();introT=setTimeout(()=>{if(G&&G.ph==='count')nextQ()},900)}};step()}
+function countHTML(){return `<div class="intro"><div><p>¡Prepárense! El juego empieza en…</p><div class="cd" aria-live="assertive">${G.cd>0?G.cd:'¡A jugar! 🎄'}</div></div></div>`}
 function nextQ(){stopTick();if(G.qi+1>=G.qs.length)return finish();G.qi++;G.paused=false;if(G.played[G.qi]){G.ph='res';render();emitAll();return}
   G.ph='intro';render();emitAll();snd('go');clearTimeout(introT);introT=setTimeout(beginQ,2200)}
 function prevQ(){stopTick();clearTimeout(introT);let i=G.qi-1;while(i>=0&&!G.played[i])i--;if(i<0)return;G.qi=i;G.ph='res';G.paused=false;render();emitAll()}
@@ -523,13 +529,13 @@ function saveHistory(){try{const R=finalRank();const S=summary();const id='h'+G.
 function finish(){stopTick();G.ph='final';G.rv=0;G.showAll=false;saveHistory();const t=topList().length;snd(t?'reveal':'end');render();emitAll();if(!t)confetti()}
 function exitPlay(){stopTick();clearTimeout(introT);document.querySelectorAll('.conf').forEach(c=>c.remove());fbLeave();G=null;go('games')}
 
-function playBar(){const n=G.qs.length,q=G.qs[G.qi];const lbl=G.ph==='lobby'?esc(G.g.name):G.ph==='final'?'Resultados finales':`Pregunta ${G.qi+1} de ${n}${q&&q.round?' · '+esc(q.round):''}`;
+function playBar(){const n=G.qs.length,q=G.qs[G.qi];const lbl=G.ph==='lobby'||G.ph==='count'?esc(G.g.name):G.ph==='final'?'Resultados finales':`Pregunta ${G.qi+1} de ${n}${q&&q.round?' · '+esc(q.round):''}`;
   return `<div class="pbar"><span class="pt">${lbl}</span>${G.ph==='q'?`<button class="pb" data-act="pause">${G.paused?'▶ Continuar':'⏸ Pausar'}</button>`:''}<button class="pb" data-act="snd" aria-pressed="${sound}">${sound?'🔊 Sonido':'🔇 Sonido'}</button><button class="pb" data-act="fs">⛶ Pantalla completa</button><button class="pb" data-act="exit">Salir</button></div>`}
 function setFire(l){const b=document.body;for(let i=0;i<5;i++)b.classList.remove('f'+i);if(l)b.classList.add('f'+l)}
 function lvlAt(qi){return Math.min(4,Math.max(1,Math.ceil((qi+1)/G.qs.length*4)))}
-function hostLevel(){if(!G||G.ph==='lobby')return 0;if(G.ph==='final')return (G.rv||0)>=topList().length?1:4;return lvlAt(G.qi)}
+function hostLevel(){if(!G||G.ph!=='q')return 0;return lvlAt(G.qi)}
 const HEAT=['','🔥 Calentando motores','🔥🔥 Se está poniendo caliente','🔥🔥🔥 Esto está que arde','🔥🔥🔥🔥 ¡Fuego total!'];
-function renderPlay(){setFire(hostLevel());$('#app').innerHTML=`<div class="stage">${playBar()}<div class="pbody">${G.ph==='lobby'?lobbyHTML():G.ph==='intro'?introHTML():G.ph==='q'?qHTML():G.ph==='res'?resHTML():finalHTML()}</div>${G.paused&&G.ph==='q'?'<div class="pausa">⏸ En pausa</div>':''}</div>`;if(G.ph==='q')paintTimer();if(G.ph==='lobby'&&G.mode==='live'&&G.roomSt==='ok')drawQR()}
+function renderPlay(){setFire(hostLevel());$('#app').innerHTML=`<div class="stage">${playBar()}<div class="pbody">${G.ph==='lobby'?lobbyHTML():G.ph==='count'?countHTML():G.ph==='intro'?introHTML():G.ph==='q'?qHTML():G.ph==='res'?resHTML():finalHTML()}</div>${G.paused&&G.ph==='q'?'<div class="pausa">⏸ En pausa</div>':''}</div>`;if(G.ph==='q')paintTimer();if(G.ph==='lobby'&&G.mode==='live'&&G.roomSt==='ok')drawQR()}
 function lobbyHTML(){const g=G.g,c=src(g.cover);const ps=[...G.P.values()];
   const live=G.mode==='live';
   const st=live?(G.roomSt==='ok'?`<div class="pin qrbox"><div id="qr" class="qr" aria-label="Código QR para entrar"></div><div><span>PIN del juego</span><b class="pinn">${G.pin}</b><small>Escaneen el código o abran <span style="font-weight:800;color:#fff">${esc(location.host+location.pathname)}</span> y escriban el PIN. No necesitan cuenta.</small>${location.protocol==='file:'?'<small style="color:#ffd36b">Estás abriendo el archivo desde tu computadora: súbelo a Netlify para que los celulares puedan entrar.</small>':''}</div></div>`:G.roomSt==='connecting'?'<p class="note">Conectando la sala en vivo…</p>':`<p class="note">${esc(G.roomErr||'No se pudo conectar.')} <button class="btn sm gold" data-act="setupFromPlay">Revisar conexión</button></p>`):`<p class="note">Juegan los jugadores de este juego. Durante cada pregunta tocas a cada persona y su respuesta.${ps.length?'':' <b>Este juego aún no tiene jugadores</b>: agrégalos al editarlo.'}</p>`;
@@ -694,7 +700,7 @@ const smallCache=new Map();
 async function small(r,max){if(!r)return null;const u=src(r);if(!u)return null;const k=max+':'+u.length+':'+u.slice(-48);if(smallCache.has(k))return smallCache.get(k);let out=null;try{out=await toDataURL(await compress(dataToBlob(u),max))}catch(e){}smallCache.set(k,out);return out}
 async function buildMedia(q){const opts=qOpts(q);const o=await Promise.all(opts.map(x=>small(x.img,320)));const m={im:await small(q.imgs&&q.imgs[0],720)||null};o.forEach((v,i)=>{if(v)m['o'+i]=v});return m}
 async function rosterMsg(){const ps=(G.g.players||[]).map(id=>D.players[id]).filter(Boolean).slice(0,40);return {r:await Promise.all(ps.map(async p=>({id:p.id,n:p.name.slice(0,20),e:p.emoji,c:p.color,i:await small(p.img,160)||null})))}}
-function stateMsg(){const q=G.qs[G.qi];const m={run:G.run,pin:G.pin,ph:G.ph,qi:G.qi,n:G.qs.length,pz:G.paused,name:G.g.name.slice(0,60),lv:hostLevel()};if(G.ph==='final'){m.rvd=(G.rv||0)>=topList().length}
+function stateMsg(){const q=G.qs[G.qi];const m={run:G.run,pin:G.pin,ph:G.ph,qi:G.qi,n:G.qs.length,pz:G.paused,name:G.g.name.slice(0,60),lv:hostLevel(),cd:G.ph==='count'?G.cd:null};if(G.ph==='final'){m.rvd=(G.rv||0)>=topList().length}
   if(q&&(G.ph==='intro'||G.ph==='q'||G.ph==='res')){const opts=qOpts(q);m.q={t:q.text,ty:q.type,o:q.type==='open'?[]:opts.map(o=>({t:oLabel(o,q).slice(0,60)}))}}
   if(G.ph==='q'){m.dl=G.limit?Math.max(0,Math.round(G.limit*1000-curEl())):null;if(m.dl!=null)m.end=now()+m.dl;m.lim=G.limit;m.ans=Object.keys(G.A[G.qi])}
   if(G.ph==='res'){m.sh=G.showRes;if(G.showRes&&q.type!=='open'){const opts=qOpts(q),A=Object.values(G.A[G.qi]);m.cnt=opts.map((o,k)=>A.filter(a=>a.r===k).length);m.ok=opts.map((o,k)=>o.ok?k:-1).filter(k=>k>=0)}}
@@ -932,7 +938,7 @@ dpick.addEventListener('change',()=>{const f=dpick.files[0];if(f)readDoc(f)});
 /* ---------- jugador (celular) ---------- */
 const PL={st:null,roster:[],taken:[],score:null,step:'pin',me:null,pin:'',ans:{},dlAt:0,frozen:0,err:'',media:{},fb:undefined,offs:[],pid:null};
 let raf=null;
-function pRender(){document.body.classList.add('night');const a=$('#app');const s=PL.st;let h='';setFire(PL.step==='in'&&s&&s.lv?Math.min(3,s.lv):0);
+function pRender(){document.body.classList.add('night');const a=$('#app');const s=PL.st;let h='';setFire(PL.step==='in'&&s&&s.ph==='q'&&s.lv?Math.min(3,s.lv):0);
   if(PL.fb===undefined)h='<h1>🎄 Trivia Navideña</h1><p class="center">Conectando…</p>';
   else if(PL.fb===false)h=`<h1>🎄 Trivia Navideña</h1><p class="center">${esc(fbErr(FB.err))}</p><button class="btn gold" data-act="retry">Intentar de nuevo</button>`;
   else if(PL.step==='pin')h=`<h1>🎄 Trivia Navideña</h1><h2>Escribe el PIN</h2><form data-form="pin"><input class="pinput" id="pinIn" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(PL.pin)}" aria-label="PIN del juego"><p class="err center">${esc(PL.err)}</p><button class="btn gold big" style="width:100%">Entrar</button></form><p class="center" style="opacity:.75">El PIN aparece en la pantalla grande. No necesitas cuenta.</p>`;
@@ -944,6 +950,7 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
     if(!s)h=`<div class="center">${meAv}</div><h2>Esperando a la anfitriona…</h2>`;
     else if(s.ph==='end'){h=`<div class="center" style="font-size:64px">🎄</div><h1>Partida finalizada</h1><p class="center" style="font-size:18px">¡Gracias por jugar! En unos segundos vuelves a la pantalla del PIN.</p><button class="btn gold big" data-act="pback" style="width:100%">Volver ahora</button>`;if(!PL.endT)PL.endT=setTimeout(pBack,5000)}
     else if(s.ph==='lobby')h=`<div class="center">${meAv}</div><h1>¡Estás dentro, ${esc(me.n)}!</h1><p class="center">Mira la pantalla grande; el juego empieza pronto.</p>`;
+    else if(s.ph==='count')h=`<h2>¡Prepárate! Empezamos en…</h2><div class="cd">${s.cd>0?s.cd:'🎄'}</div>`;
     else if(s.ph==='intro')h=`<h2>Pregunta ${s.qi+1} de ${s.n}</h2><h1>¡Prepárate!</h1><p class="center">${esc(s.q&&s.q.t)}</p>`;
     else if(s.ph==='q'){const k=s.run+':'+s.qi;const mine=PL.ans[k];const md=PL.media[s.run+'-'+s.qi]||{};
       if(mine!==undefined||(s.ans||[]).includes(PL.pid))h=`<div class="center" style="font-size:64px">⏳</div><h1>¡Respuesta enviada!</h1><p class="center">Esperando a las demás…</p>`;
@@ -964,7 +971,7 @@ function pRender(){document.body.classList.add('night');const a=$('#app');const 
   startBar(s)}
 function startBar(s){cancelAnimationFrame(raf);if(s&&s.ph==='q'&&s.dl!=null&&s.lim){const step=()=>{const b=$('#ptb');if(!b)return;const rem=s.pz?PL.frozen:Math.max(0,PL.dlAt-performance.now());b.style.width=Math.min(100,rem/(s.lim*1000)*100)+'%';raf=requestAnimationFrame(step)};step()}}
 const pAv=p=>({img:p.i||null,emoji:p.e,color:p.c});
-function pKey(s){return s?[s.run,s.ph,s.qi,s.pz,s.sh,(s.ans||[]).includes(PL.pid)].join('|'):''}
+function pKey(s){return s?[s.run,s.ph,s.qi,s.pz,s.sh,s.cd,(s.ans||[]).includes(PL.pid)].join('|'):''}
 function pRenderKeep(){const n=$('#nmIn');const v=n&&n.value;pRender();const n2=$('#nmIn');if(n2&&v!=null)n2.value=v}
 async function playerBoot(){pRender();const ok=await fbInit();PL.fb=ok;if(ok)PL.pid=FB.uid;
   const m=location.hash.match(/pin=(\d{4})/);if(m)PL.pin=m[1];
@@ -1063,7 +1070,7 @@ document.addEventListener('click',async e=>{
   case 'qsave':saveQ(b);break;
   // juego
   case 'mode':if(G.mode!==b.dataset.m){G.mode=b.dataset.m;G.P=new Map();if(G.mode==='local'){setLocalP();if(roomRef)roomRef.child('state').set({ph:'lobby',run:G.run,pin:G.pin,qi:-1,n:G.qs.length}).catch(()=>{})}render();if(G.mode==='live')connectRoom()}break;
-  case 'go':snd('go');nextQ();break;
+  case 'go':startCountdown();break;
   case 'pause':G.paused=!G.paused;render();emitAll();break;
   case 'closeQ':closeQ();break;
   case 'next':nextQ();break;
