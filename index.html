@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trivia Navideña</title>
 <meta name="claude:search" content="Juego de trivia y encuestas en vivo estilo Kahoot con tema navideño. El anfitrión crea juegos, jugadores y preguntas con fotos, y lo proyecta; los participantes responden desde el celular con un PIN. Tiene temporizador, puntos por rapidez, votaciones entre amigos, resultados animados y podio final, en rojo, verde pino, dorado y nieve.">
-<script>window.FIREBASE_CONFIG=null;window.HOST_HASH=null;</script>
+<script>window.FIREBASE_CONFIG=null;</script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
@@ -563,15 +563,15 @@ const QR_URL='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.j
 const RULES=`{
   "rules": {
     "libs": {
-      "$key": {
-        ".read": "auth != null && $key.length >= 40",
-        ".write": "auth != null && $key.length >= 40"
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
       }
     },
     "rooms": {
       "$pin": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)",
+        ".write": "auth != null && (data.exists() ? data.child('host').val() === auth.uid : auth.token.firebase.sign_in_provider === 'password')",
         "players": {
           "$uid": { ".write": "auth != null && auth.uid === $uid" }
         },
@@ -587,16 +587,24 @@ const RULES=`{
 function fbCfg(){if(window.FIREBASE_CONFIG)return window.FIREBASE_CONFIG;try{return JSON.parse(localStorage.getItem('tn-fbcfg')||'null')}catch(e){return null}}
 function loadScript(url){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=url;s.onload=res;s.onerror=()=>rej(new Error('No se pudo cargar Firebase. Revisa tu conexión a internet.'));document.head.appendChild(s)})}
 let fbLoading=null;
-async function fbInit(){const cfg=fbCfg();if(!cfg){FB.err='nocfg';return false}const key=JSON.stringify(cfg);if(FB.ok&&FB.key===key)return true;
+async function fbLoad(){const cfg=fbCfg();if(!cfg){FB.err='nocfg';return false}const key=JSON.stringify(cfg);
   try{if(!window.firebase){if(!fbLoading)fbLoading=(async()=>{await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth-compat.js`);await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-database-compat.js`)})();await fbLoading}
-    if(firebase.apps.length&&FB.key!==key){await firebase.app().delete()}
-    if(!firebase.apps.length)firebase.initializeApp(cfg);
-    const cred=await firebase.auth().signInAnonymously();FB.uid=cred.user.uid;FB.db=firebase.database();FB.key=key;
-    FB.db.ref('.info/serverTimeOffset').on('value',s=>{FB.off=s.val()||0});FB.ok=true;FB.err='';return true}
+    if(firebase.apps.length&&FB.key!==key){await firebase.app().delete();FB.ok=false;FB.host=false}
+    if(!firebase.apps.length){firebase.initializeApp(cfg);FB.db=firebase.database();FB.db.ref('.info/serverTimeOffset').on('value',s=>{FB.off=s.val()||0})}
+    FB.key=key;return true}
+  catch(e){FB.err=e&&(e.code||e.message)||'error';console.error(e);return false}}
+function authReady(){return new Promise(r=>{const un=firebase.auth().onAuthStateChanged(u=>{un();r(u)})})}
+const isHostUser=u=>!!u&&(u.providerData||[]).some(p=>p.providerId==='password');
+async function fbInit(){const cfg=fbCfg();if(!cfg){FB.err='nocfg';return false}if(FB.ok&&FB.key===JSON.stringify(cfg))return true;
+  if(!(await fbLoad()))return false;
+  try{let u=await authReady();if(!u)u=(await firebase.auth().signInAnonymously()).user;FB.uid=u.uid;FB.host=isHostUser(u);FB.ok=true;FB.err='';return true}
   catch(e){FB.ok=false;FB.err=e&&(e.code||e.message)||'error';console.error(e);return false}}
 function fbErr(c){c=String(c||'');
   if(c==='nocfg')return 'La anfitriona todavía no configuró la conexión de esta app.';
-  if(c.includes('operation-not-allowed')||c.includes('admin-restricted'))return 'Falta activar el acceso «Anónimo» en Firebase (Authentication → Método de acceso).';
+  if(c.includes('invalid-credential')||c.includes('wrong-password')||c.includes('user-not-found')||c.includes('invalid-email')||c.includes('invalid-login'))return 'Correo o contraseña incorrectos.';
+  if(c.includes('too-many-requests'))return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+  if(c.includes('user-disabled'))return 'Esta cuenta está desactivada en Firebase.';
+  if(c.includes('operation-not-allowed')||c.includes('admin-restricted'))return 'Falta activar un método de acceso en Firebase (Authentication → Método de acceso): «Anónimo» para las jugadoras y «Correo electrónico/contraseña» para ti.';
   if(c.includes('api-key')||c.includes('invalid-api-key'))return 'La clave de Firebase (apiKey) no es válida. Revisa el bloque firebaseConfig.';
   if(c.includes('unauthorized-domain'))return 'Este dominio no está autorizado en Firebase. Agrégalo en Authentication → Configuración → Dominios autorizados.';
   if(c.toUpperCase().includes('PERMISSION_DENIED')||c.includes('permission'))return 'Firebase rechazó el acceso. Revisa que pegaste las reglas de la base de datos y tocaste «Publicar».';
@@ -654,8 +662,7 @@ function drawQR(){const el=$('#qr');if(!el||!G)return;const url=joinUrl();loadLi
 const joinUrl=()=>location.origin+location.pathname+'#pin='+(G?G.pin:'');
 
 /* ---------- contraseña de anfitriona ---------- */
-async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('trivia-navidena|'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function libKey(){try{return localStorage.getItem('tn-libkey')||sessionStorage.getItem('tn-libkey')||null}catch(e){return null}}
+function libKey(){return FB.ok&&FB.host&&FB.uid?FB.uid:null}
 let CLOUD='';
 function cloudRef(){const k=libKey();return FB.ok&&k?FB.db.ref('libs/'+k):null}
 function cloudErr(e){const c=String(e&&(e.code||e.message)||'');CLOUD='err';paintSave();if(!cloudErr.shown){cloudErr.shown=1;toast(c.toUpperCase().includes('PERMISSION')?'No se pudo guardar en la nube: actualiza las reglas de Firebase (⚙️ Conexión → Copiar reglas).':'No se pudo guardar en la nube; quedó guardado en esta computadora.',1)}}
@@ -666,12 +673,12 @@ async function cloudSync(){const r=cloudRef();if(!r){CLOUD=libKey()?'':'off';pai
     for(const [id,o] of Object.entries(cl)){const loc=D[kind][id];if(o&&(!loc||(o.upd||0)>(loc.upd||0))){D[kind][id]=normItem(kind,o,id);pulled++}}
     for(const [id,o] of Object.entries(D[kind])){if(!cl[id]||(o.upd||0)>(cl[id].upd||0))cloudSave(kind,id,o)}}
   CLOUD='ok';if(pulled){await lsSave();if(V.s!=='play')render()}paintSave()}
-async function cloudMove(newKey){const old=libKey();try{localStorage.setItem('tn-libkey',newKey)}catch(e){}if(!FB.ok)return;
-  const r=FB.db.ref('libs/'+newKey);try{await r.set(JSON.parse(JSON.stringify({games:D.games,players:D.players})));if(old&&old!==newKey)FB.db.ref('libs/'+old).remove().catch(()=>{});CLOUD='ok';paintSave()}catch(e){cloudErr(e)}}
-function hostUnlocked(){if(!window.HOST_HASH)return true;try{return localStorage.getItem('tn-hostok')===window.HOST_HASH||sessionStorage.getItem('tn-hostok')===window.HOST_HASH}catch(e){return false}}
-function lockView(err){document.body.classList.add('night');$('#app').innerHTML=`<div class="phone"><h1>🔒 Vista de anfitriona</h1><form data-form="unlock"><label>Contraseña<input type="password" id="unIn" autocomplete="current-password" style="margin-top:6px;font-size:20px"></label><label class="tg" style="border:0;color:#fff">Recordar en esta computadora<input type="checkbox" id="unRem" checked></label><p class="err center" role="alert">${esc(err||'')}</p><button class="btn gold big" style="width:100%">Entrar</button></form><button class="pb" data-act="notHost" style="align-self:center;margin-top:auto">Soy jugadora, quiero entrar con PIN</button></div>`;setTimeout(()=>$('#unIn')?.focus(),50)}
-async function tryUnlock(){const v=$('#unIn').value||'';if(!v)return lockView('Escribe la contraseña.');const h=await sha(v);if(h!==window.HOST_HASH){$('#unIn').value='';return lockView('Contraseña incorrecta.')}
-  const lk=await sha('lib|'+v);try{const st=$('#unRem').checked?localStorage:sessionStorage;st.setItem('tn-hostok',h);st.setItem('tn-libkey',lk);localStorage.setItem('tn-host','1')}catch(e){}document.body.classList.remove('night');startHost()}
+function lockView(err,busy){document.body.classList.add('night');$('#app').innerHTML=`<div class="phone"><h1>🔒 Vista de anfitriona</h1>${busy?'<p class="center">Conectando…</p>':`<form data-form="unlock"><label>Correo<input type="email" id="unEm" autocomplete="username" style="margin-top:6px;font-size:18px"></label><label>Contraseña<input type="password" id="unIn" autocomplete="current-password" style="margin-top:6px;font-size:18px"></label><label class="tg" style="border:0;color:#fff">Recordar en esta computadora<input type="checkbox" id="unRem" checked></label><p class="err center" role="alert">${esc(err||'')}</p><button class="btn gold big" style="width:100%">Entrar</button></form><p class="center" style="opacity:.75;font-size:14px">Es la cuenta que creaste en Firebase → Authentication → Usuarios.</p>`}<button class="pb" data-act="notHost" style="align-self:center;margin-top:auto">Soy jugadora, quiero entrar con PIN</button></div>`;setTimeout(()=>$('#unEm')?.focus(),50)}
+async function tryUnlock(){const em=($('#unEm').value||'').trim(),pw=$('#unIn').value||'',rem=$('#unRem').checked;if(!em||!pw)return lockView('Escribe tu correo y tu contraseña.');
+  lockView('',true);
+  try{const P=firebase.auth.Auth.Persistence;await firebase.auth().setPersistence(rem?P.LOCAL:P.SESSION);const cred=await firebase.auth().signInWithEmailAndPassword(em,pw);
+    if(!isHostUser(cred.user))throw {code:'invalid-credential'};FB.uid=cred.user.uid;FB.host=true;FB.ok=true;try{localStorage.setItem('tn-host','1')}catch(e){}document.body.classList.remove('night');startHost()}
+  catch(e){lockView(fbErr(e.code||e.message))}}
 
 /* ---------- configuración de la conexión ---------- */
 let SETUP_MSG='';
@@ -694,13 +701,11 @@ function setupView(){const cfg=fbCfg();const emb=!!window.FIREBASE_CONFIG;
   <p class="hint">La encuentras arriba de los datos en Realtime Database → Datos.</p>
   <div class="row"><button class="btn red" data-act="cfgSave">Guardar y probar la conexión</button></div>
   ${SETUP_MSG?`<p class="info" role="status">${SETUP_MSG}</p>`:''}
-  <h3>3. Contraseña de anfitriona</h3>
-  <p class="hint" style="margin:0 0 6px">Con tu contraseña, tus juegos, preguntas y fotos también se guardan en tu Firebase: si cambias de computadora, entras con la contraseña y aparecen. Si ya habías pegado las reglas antes, vuelve a copiarlas y publícalas: ahora incluyen esa parte.</p>
-  <p style="margin:0 0 6px">Solo quien sepa esta contraseña puede abrir tu vista de anfitriona. Queda guardada dentro del archivo que descargas en el paso 4.</p>
-  ${window.HOST_HASH?'<p class="info">🔒 Esta copia ya tiene contraseña. Escribe una nueva solo si la quieres cambiar.</p>':'<p class="info">⚠️ Esta copia todavía no tiene contraseña.</p>'}
-  <div class="two"><label>Nueva contraseña<input type="password" id="pw1" autocomplete="new-password" minlength="4"></label><label>Repítela<input type="password" id="pw2" autocomplete="new-password"></label></div>
-  <div class="row" style="margin-top:10px"><button class="btn sm" data-act="lockNow">🔒 Cerrar mi sesión en esta computadora</button></div>
-  <h3>4. Descarga tu versión lista y súbela a Netlify</h3>
+  <h3>3. Tu cuenta de anfitriona</h3>
+  <p style="margin:0 0 6px">Tu contraseña la guarda Firebase, no la app: no aparece en el código, ni en GitHub, ni en la página. Tus juegos, preguntas y fotos se guardan en tu Firebase, ligados a esta cuenta.</p>
+  <ol class="hl" style="color:var(--ink);font-size:15px"><li><b>Authentication → Método de acceso</b>: activa también <b>Correo electrónico/contraseña</b> (deja «Anónimo» activado para tus amigas).</li><li><b>Authentication → Usuarios → Agregar usuario</b>: pon tu correo y una contraseña.</li><li><b>Authentication → Configuración → Acciones del usuario</b>: desmarca <b>«Habilitar creación (registro)»</b> para que nadie más pueda crearse una cuenta.</li><li>Vuelve a copiar y publicar las reglas de arriba si las pegaste antes de hoy.</li></ol>
+  ${FB.host?'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="lockNow">🔒 Cerrar sesión en esta computadora</button></div>':''}
+  <h3>4. Si cambias de proyecto de Firebase</h3>
   <p style="margin:0 0 10px">Este archivo lleva tu conexión adentro, así funciona en los celulares de tus amigas.</p>
   <div class="row"><button class="btn gold" data-act="cfgJs" ${cfg?'':'disabled'}>⬇ Descargar config.js (si usas GitHub)</button><button class="btn" data-act="cfgDownload" ${cfg?'':'disabled'}>⬇ Descargar index.html completo</button></div>
   <p class="hint">Si tu sitio está conectado a GitHub, sube <b>config.js</b> al repositorio (reemplaza el que hay) y Netlify lo publica solo.</p>
@@ -710,19 +715,15 @@ async function cfgSave(btn){const cfg=parseCfg($('#cfgIn').value||'',$('#dbIn').
   if(!cfg){SETUP_MSG='⚠️ No encontré apiKey y projectId en lo que pegaste. Copia el bloque completo de firebaseConfig.';render();return}
   if(window.FIREBASE_CONFIG&&JSON.stringify(window.FIREBASE_CONFIG)!==JSON.stringify(cfg))window.FIREBASE_CONFIG=null;
   try{localStorage.setItem('tn-fbcfg',JSON.stringify(cfg))}catch(e){}
-  btn.disabled=true;btn.textContent='Probando…';
-  let msg='';if(!(await fbInit()))msg='⚠️ '+esc(fbErr(FB.err));
-  else{const ref=FB.db.ref('rooms/test-'+FB.uid.slice(0,10));try{const r=await ref.child('host').transaction(()=>FB.uid);if(!r.committed)throw new Error('PERMISSION_DENIED');await ref.remove();msg='✅ ¡Conexión lista! Ahora descarga tu versión y súbela a Netlify.'}catch(e){msg='⚠️ '+esc(fbErr(e.code||e.message))+(String(e.message||'').includes('Client is offline')||String(e.code||'').includes('network')?'':' Si la URL de la base de datos no es la correcta, pégala en el segundo cuadro.')}}
+  if(!FB.host||FB.key!==JSON.stringify(cfg)){SETUP_MSG='✅ Guardado. Ahora inicia sesión con tu cuenta de anfitriona para probar la conexión. <button class="btn sm red" data-act="retry">Iniciar sesión</button>';render();return}
+  btn.disabled=true;btn.textContent='Probando…';let msg='';
+  const ref=FB.db.ref('rooms/test-'+FB.uid.slice(0,10));try{const r=await ref.child('host').transaction(()=>FB.uid);if(!r.committed)throw new Error('PERMISSION_DENIED');await ref.remove();await FB.db.ref('libs/'+FB.uid+'/ping').set(Date.now());await FB.db.ref('libs/'+FB.uid+'/ping').remove();msg='✅ ¡Conexión lista! Las partidas y el guardado de tus juegos funcionan.'}
+  catch(e){msg='⚠️ '+esc(fbErr(e.code||e.message))}
   SETUP_MSG=msg;render()}
-async function cfgDownload(onlyCfg){const cfg=fbCfg();if(!cfg)return;const p1=$('#pw1')?.value||'',p2=$('#pw2')?.value||'';let hash=window.HOST_HASH||null;
-  if(p1||p2){if(p1.length<4){toast('La contraseña debe tener al menos 4 caracteres.',1);return}if(p1!==p2){toast('Las dos contraseñas no coinciden.',1);return}hash=await sha(p1)}
-  if(!hash){toast('Pon una contraseña de anfitriona en el paso 3 antes de descargar.',1);$('#pw1')?.focus();return}
-  if(onlyCfg===true){if(hash!==window.HOST_HASH){try{localStorage.setItem('tn-hostok',hash)}catch(e){}await cloudMove(await sha('lib|'+p1))}
-    const js=`// Configuración de Trivia Navideña. Se genera desde la app: ⚙️ Conexión.\nwindow.FIREBASE_CONFIG = ${JSON.stringify(cfg,null,2)};\nwindow.HOST_HASH = ${JSON.stringify(hash)};\n`;
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));a.download='config.js';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);toast('Descargado: config.js');return}
-  const html=PRISTINE.replace(/window\.FIREBASE_CONFIG=[^;<]*;/,'window.FIREBASE_CONFIG='+JSON.stringify(cfg).replace(/</g,'\\u003c')+';').replace(/window\.HOST_HASH=[^;<]*;/,'window.HOST_HASH='+JSON.stringify(hash)+';');
-  if(hash!==window.HOST_HASH){try{localStorage.setItem('tn-hostok',hash)}catch(e){}await cloudMove(await sha('lib|'+p1))}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='index.html';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);toast('Descargado: index.html')}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);toast('Descargado: '+name)}
+function cfgDownload(onlyCfg){const cfg=fbCfg();if(!cfg)return;
+  if(onlyCfg===true)return dl('config.js',`// Configuración de Trivia Navideña. No contiene contraseñas.\nwindow.FIREBASE_CONFIG = ${JSON.stringify(cfg,null,2)};\n`,'text/javascript');
+  dl('index.html',PRISTINE.replace(/window\.FIREBASE_CONFIG=[^;<]*;/,'window.FIREBASE_CONFIG='+JSON.stringify(cfg).replace(/</g,'\\u003c')+';'),'text/html')}
 
 /* ---------- importar juegos exportados ---------- */
 const jpick=document.createElement('input');jpick.type='file';jpick.accept='.json,application/json';jpick.hidden=true;document.body.appendChild(jpick);
@@ -1047,7 +1048,7 @@ document.addEventListener('click',async e=>{
   case 'becomeHost':try{localStorage.setItem('tn-host','1')}catch(err){}location.hash='anfitriona';location.reload();break;
   case 'pleave':pLeave();break;
   case 'notHost':try{localStorage.removeItem('tn-host')}catch(err){}location.hash='';location.reload();break;
-  case 'lockNow':try{localStorage.removeItem('tn-hostok');sessionStorage.removeItem('tn-hostok');localStorage.removeItem('tn-host');localStorage.removeItem('tn-libkey');sessionStorage.removeItem('tn-libkey')}catch(err){}location.hash='';location.reload();break;
+  case 'lockNow':try{localStorage.removeItem('tn-host')}catch(err){}firebase.auth().signOut().finally(()=>{location.hash='';location.reload()});break;
   case 'retry':location.reload();break;
   case 'manual':{const pid='r'+id;if(G.P.has(pid))G.P.delete(pid);else{const p=rosterP(id);if(p){p.manual=true;G.P.set(pid,p)}}render();emitAll();break}
   }});
@@ -1057,10 +1058,13 @@ document.addEventListener('click',async e=>{
 async function boot(){const hs=location.hash;let host=false;
   try{host=hs==='#anfitriona'||(!/pin=/.test(hs)&&localStorage.getItem('tn-host')==='1')}catch(e){host=hs==='#anfitriona'}
   if(!host)return playerBoot();
-  if(!hostUnlocked())return lockView();
-  try{localStorage.setItem('tn-host','1')}catch(e){}
-  startHost()}
-async function startHost(){await idbLoad();Object.values(D.games).forEach(g=>{g.qs=g.qs||[];g.players=g.players||[]});V.s=window.HOST_HASH||!fbCfg()?V.s:'setup';render();if(fbCfg())fbInit().then(ok=>{if(ok)cloudSync()})}
+  if(!fbCfg()){await idbLoad();V.s='setup';render();return}
+  lockView('',true);
+  if(!(await fbLoad()))return lockView(fbErr(FB.err));
+  const u=await authReady();
+  if(isHostUser(u)){FB.uid=u.uid;FB.host=true;FB.ok=true;try{localStorage.setItem('tn-host','1')}catch(e){}document.body.classList.remove('night');return startHost()}
+  lockView()}
+async function startHost(){await idbLoad();Object.values(D.games).forEach(g=>{g.qs=g.qs||[];g.players=g.players||[]});render();cloudSync()}
 boot();
 }
 </script>
